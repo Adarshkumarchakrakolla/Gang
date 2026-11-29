@@ -3,12 +3,12 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
   TextInput,
   Pressable,
+  Animated,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,8 +16,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/theme';
 import { RetroLogo } from '../../components/RetroLogo';
 import { RetroButton } from '../../components/RetroButton';
+import { AnimatedPressable } from '../../components/animated/AnimatedPressable';
+import { AnimatedFadeIn } from '../../components/animated/AnimatedFadeIn';
 import { CampusIllustration } from '../../components/CampusIllustration';
 import { useAuthStore } from '../../store/authStore';
+import { triggerHaptic } from '../../lib/haptics';
+import { MOTION, getIsReducedMotion } from '../../lib/motion';
 
 export default function VerifyOtpScreen() {
   const router = useRouter();
@@ -40,9 +44,18 @@ export default function VerifyOtpScreen() {
   const [localError, setLocalError] = useState<string | null>(null);
   const [resendSuccess, setResendSuccess] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
+  const [isSuccess, setIsSuccess] = useState(false);
 
   const inputRef = useRef<any>(null);
   const isVerifyingRef = useRef(false);
+
+  // Animated shake for input errors
+  const [shakeAnim] = useState(() => new Animated.Value(0));
+
+  // Individual pop scale for each cell
+  const [cellScaleAnims] = useState(() =>
+    [0, 1, 2, 3, 4, 5].map(() => new Animated.Value(1))
+  );
 
   // Focus input automatically on mount
   useEffect(() => {
@@ -61,17 +74,34 @@ export default function VerifyOtpScreen() {
     return () => clearInterval(timer);
   }, [resendCooldown, decrementCooldown]);
 
+  const triggerErrorShake = () => {
+    triggerHaptic('error');
+    if (getIsReducedMotion()) return;
+
+    Animated.sequence([
+      Animated.timing(shakeAnim, { toValue: -10, duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 10, duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: -8, duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 8, duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: -4, duration: 40, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 4, duration: 40, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 0, duration: 40, useNativeDriver: true }),
+    ]).start();
+  };
+
   const executeVerify = async (tokenCandidate: string) => {
-    if (isVerifyingRef.current || isVerifying || isLoading) return;
+    if (isVerifyingRef.current || isVerifying || isLoading || isSuccess) return;
     const cleanToken = tokenCandidate.trim();
 
     if (cleanToken.length !== 6 || !/^\d{6}$/.test(cleanToken)) {
       setLocalError('Please enter a valid 6-digit code.');
+      triggerErrorShake();
       return;
     }
 
     if (!targetEmail) {
       setLocalError('No target email specified. Please return to the previous screen.');
+      triggerErrorShake();
       return;
     }
 
@@ -84,17 +114,24 @@ export default function VerifyOtpScreen() {
     try {
       const res = await verifyOtp(targetEmail, cleanToken);
       if (res.success) {
-        // Authenticated: navigate to Dashboard or Complete Profile
-        if (res.profile?.display_name) {
-          router.replace('/(tabs)');
-        } else {
-          router.replace('/(auth)/complete-profile');
-        }
+        setIsSuccess(true);
+        triggerHaptic('success');
+
+        // Smooth 400ms transition into app after success animation
+        setTimeout(() => {
+          if (res.profile?.display_name) {
+            router.replace('/(tabs)');
+          } else {
+            router.replace('/(auth)/complete-profile');
+          }
+        }, 400);
       } else if (res.error) {
         setLocalError(res.error);
+        triggerErrorShake();
       }
     } catch {
       setLocalError('Verification failed. Please check your network and try again.');
+      triggerErrorShake();
     } finally {
       setIsVerifying(false);
       isVerifyingRef.current = false;
@@ -107,7 +144,23 @@ export default function VerifyOtpScreen() {
     if (localError) setLocalError(null);
     if (storeError) setError(null);
 
-    // Auto-trigger verification when the 6th digit is typed or pasted
+    // Subtle tactile pop on the newly filled cell
+    const newlyFilledIdx = cleaned.length - 1;
+    if (newlyFilledIdx >= 0 && newlyFilledIdx < 6 && !getIsReducedMotion()) {
+      triggerHaptic('light');
+      Animated.sequence([
+        Animated.spring(cellScaleAnims[newlyFilledIdx], {
+          toValue: 1.14,
+          ...MOTION.spring.snappy,
+        }),
+        Animated.spring(cellScaleAnims[newlyFilledIdx], {
+          toValue: 1,
+          ...MOTION.spring.tactile,
+        }),
+      ]).start();
+    }
+
+    // Auto-trigger verification when 6th digit is typed or pasted
     if (cleaned.length === 6) {
       executeVerify(cleaned);
     }
@@ -118,10 +171,11 @@ export default function VerifyOtpScreen() {
   };
 
   const handleResend = async () => {
-    if (resendCooldown > 0 || isLoading || isVerifying) return;
+    if (resendCooldown > 0 || isLoading || isVerifying || isSuccess) return;
     setLocalError(null);
     setError(null);
     setResendSuccess(false);
+    triggerHaptic('light');
 
     if (!targetEmail) {
       setLocalError('No target email address to resend code.');
@@ -155,113 +209,159 @@ export default function VerifyOtpScreen() {
           keyboardShouldPersistTaps="handled"
         >
           {/* Top Bar with Back Arrow */}
-          <View style={styles.topBar}>
-            <TouchableOpacity
-              onPress={() => router.back()}
-              style={styles.backButton}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            >
-              <Ionicons name="arrow-back" size={26} color={COLORS.textPrimary} />
-            </TouchableOpacity>
-          </View>
+          <AnimatedFadeIn delay={0}>
+            <View style={styles.topBar}>
+              <AnimatedPressable
+                onPress={() => router.back()}
+                style={styles.backButton}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                hapticFeedback="light"
+              >
+                <Ionicons name="arrow-back" size={26} color={COLORS.textPrimary} />
+              </AnimatedPressable>
+            </View>
+          </AnimatedFadeIn>
 
           {/* Retro Logo */}
-          <View style={styles.logoWrapper}>
-            <RetroLogo size="medium" showSubtitle={true} />
-          </View>
-
-          {/* Retro Lock / Key Illustration */}
-          <View style={styles.badgeIllustration}>
-            <Text style={[styles.badgeSparkle, { top: 0, left: 24 }]}>✦</Text>
-            <Text style={[styles.badgeSparkle, { top: 8, right: 24 }]}>✦</Text>
-            <View style={styles.keycardBody}>
-              <View style={styles.keycardChip} />
-              <Ionicons name="keypad" size={28} color={COLORS.textPrimary} />
+          <AnimatedFadeIn delay={40}>
+            <View style={styles.logoWrapper}>
+              <RetroLogo size="medium" showSubtitle={true} />
             </View>
-          </View>
+          </AnimatedFadeIn>
+
+          {/* Retro Keypad Badge Illustration with Success State */}
+          <AnimatedFadeIn delay={80}>
+            <View style={styles.badgeIllustration}>
+              <Text style={[styles.badgeSparkle, { top: 0, left: 24 }]}>✦</Text>
+              <Text style={[styles.badgeSparkle, { top: 8, right: 24 }]}>✦</Text>
+              <View style={[styles.keycardBody, isSuccess && styles.keycardBodySuccess]}>
+                <View style={styles.keycardChip} />
+                <Ionicons
+                  name={isSuccess ? 'checkmark-circle' : 'keypad'}
+                  size={28}
+                  color={isSuccess ? '#FFFFFF' : COLORS.textPrimary}
+                />
+              </View>
+            </View>
+          </AnimatedFadeIn>
 
           {/* Title & Instructions */}
-          <Text style={styles.title}>ENTER 6-DIGIT OTP</Text>
-          <Text style={styles.subtitle}>
-            We&apos;ve sent a six-digit verification code to your university email:
-          </Text>
+          <AnimatedFadeIn delay={110}>
+            <Text style={styles.title}>
+              {isSuccess ? 'VERIFIED! WELCOME' : 'ENTER 6-DIGIT OTP'}
+            </Text>
+            <Text style={styles.subtitle}>
+              {isSuccess
+                ? 'Your student account is verified. Entering campus...'
+                : 'We’ve sent a six-digit verification code to your university email:'}
+            </Text>
+          </AnimatedFadeIn>
 
           {/* Email Address Pill Badge */}
-          <View style={styles.emailPill}>
-            <Ionicons
-              name="mail-outline"
-              size={18}
-              color={COLORS.textPrimary}
-              style={{ marginRight: 6 }}
-            />
-            <Text style={styles.emailPillText}>{targetEmail || 'student@rguktn.ac.in'}</Text>
-          </View>
-
-          {/* 6-Digit OTP Input Container */}
-          <Pressable onPress={handleBoxPress} style={styles.otpGridWrapper}>
-            {/* Hidden Native TextInput */}
-            <TextInput
-              ref={inputRef}
-              value={otp}
-              onChangeText={handleOtpChange}
-              onFocus={() => setIsFocused(true)}
-              onBlur={() => setIsFocused(false)}
-              keyboardType="number-pad"
-              maxLength={6}
-              textContentType="oneTimeCode"
-              autoComplete="sms-otp"
-              style={styles.hiddenInput}
-              caretHidden={true}
-              selectTextOnFocus={false}
-            />
-
-            {/* 6 Individual Digit Boxes */}
-            <View style={styles.otpBoxesRow}>
-              {[0, 1, 2, 3, 4, 5].map((index) => {
-                const digit = otp[index] || '';
-                const isCurrent = isFocused && index === otp.length;
-                const isFilled = digit.length > 0;
-
-                return (
-                  <View
-                    key={index}
-                    style={[
-                      styles.digitBox,
-                      isCurrent && styles.digitBoxActive,
-                      isFilled && styles.digitBoxFilled,
-                    ]}
-                  >
-                    <Text style={styles.digitText}>
-                      {digit || (isCurrent ? '|' : '·')}
-                    </Text>
-                  </View>
-                );
-              })}
+          <AnimatedFadeIn delay={140}>
+            <View style={styles.emailPill}>
+              <Ionicons
+                name="mail-outline"
+                size={18}
+                color={COLORS.textPrimary}
+                style={{ marginRight: 6 }}
+              />
+              <Text style={styles.emailPillText}>{targetEmail || 'student@rguktn.ac.in'}</Text>
             </View>
-          </Pressable>
+          </AnimatedFadeIn>
+
+          {/* 6-Digit OTP Input Container with Shake Animation */}
+          <Animated.View
+            style={[
+              styles.otpGridWrapper,
+              { transform: [{ translateX: shakeAnim }] },
+            ]}
+          >
+            <Pressable onPress={handleBoxPress} style={{ width: '100%' }}>
+              {/* Hidden Native TextInput */}
+              <TextInput
+                ref={inputRef}
+                value={otp}
+                onChangeText={handleOtpChange}
+                onFocus={() => setIsFocused(true)}
+                onBlur={() => setIsFocused(false)}
+                keyboardType="number-pad"
+                maxLength={6}
+                textContentType="oneTimeCode"
+                autoComplete="sms-otp"
+                style={styles.hiddenInput}
+                caretHidden={true}
+                selectTextOnFocus={false}
+              />
+
+              {/* 6 Individual Digit Boxes with Animated Spring Pop */}
+              <View style={styles.otpBoxesRow}>
+                {[0, 1, 2, 3, 4, 5].map((index) => {
+                  const digit = otp[index] || '';
+                  const isCurrent = isFocused && index === otp.length;
+                  const isFilled = digit.length > 0;
+
+                  return (
+                    <Animated.View
+                      key={index}
+                      style={[
+                        styles.digitBox,
+                        isCurrent && styles.digitBoxActive,
+                        isFilled && styles.digitBoxFilled,
+                        isSuccess && styles.digitBoxSuccess,
+                        {
+                          transform: [{ scale: cellScaleAnims[index] }],
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.digitText,
+                          isSuccess && { color: COLORS.green },
+                        ]}
+                      >
+                        {digit || (isCurrent ? '|' : '·')}
+                      </Text>
+                    </Animated.View>
+                  );
+                })}
+              </View>
+            </Pressable>
+          </Animated.View>
 
           {/* Success Banner if Resent */}
           {resendSuccess && (
-            <View style={styles.resendSuccessBox}>
-              <Ionicons name="checkmark-circle" size={18} color="#27AE60" />
-              <Text style={styles.resendSuccessText}>Fresh 6-digit code sent to your email!</Text>
-            </View>
+            <AnimatedFadeIn delay={0}>
+              <View style={styles.resendSuccessBox}>
+                <Ionicons name="checkmark-circle" size={18} color="#27AE60" />
+                <Text style={styles.resendSuccessText}>Fresh 6-digit code sent to your email!</Text>
+              </View>
+            </AnimatedFadeIn>
           )}
 
-          {/* Error Message */}
+          {/* Error Message with Shake Feedback */}
           {(localError || storeError) && (
-            <View style={styles.errorBox}>
-              <Ionicons name="alert-circle" size={18} color={COLORS.error} />
-              <Text style={styles.errorText}>{localError || storeError}</Text>
-            </View>
+            <AnimatedFadeIn delay={0}>
+              <View style={styles.errorBox}>
+                <Ionicons name="alert-circle" size={18} color={COLORS.error} />
+                <Text style={styles.errorText}>{localError || storeError}</Text>
+              </View>
+            </AnimatedFadeIn>
           )}
 
           {/* Primary Action Button */}
           <RetroButton
-            title={isVerifying ? 'VERIFYING CODE...' : 'VERIFY OTP →'}
+            title={
+              isSuccess
+                ? 'VERIFIED! ENTERING...'
+                : isVerifying
+                ? 'VERIFYING CODE...'
+                : 'VERIFY OTP →'
+            }
             onPress={handleManualVerify}
             loading={isVerifying || isLoading}
-            disabled={otp.length !== 6 || isVerifying || isLoading}
+            disabled={otp.length !== 6 || isVerifying || isLoading || isSuccess}
+            variant={isSuccess ? 'primary' : 'primary'}
             style={styles.verifyButton}
           />
 
@@ -273,24 +373,26 @@ export default function VerifyOtpScreen() {
                 Resend Code in {resendCooldown}s
               </Text>
             ) : (
-              <TouchableOpacity
+              <AnimatedPressable
                 onPress={handleResend}
-                disabled={isLoading || isVerifying}
+                disabled={isLoading || isVerifying || isSuccess}
                 hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
+                hapticFeedback="light"
               >
                 <Text style={styles.resendActive}>Resend 6-Digit Code</Text>
-              </TouchableOpacity>
+              </AnimatedPressable>
             )}
           </View>
 
           {/* Change Email Option */}
-          <TouchableOpacity
+          <AnimatedPressable
             onPress={() => router.back()}
             style={styles.changeEmailButton}
             hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
+            hapticFeedback="light"
           >
             <Text style={styles.changeEmailText}>Wrong email? Use a different email address</Text>
-          </TouchableOpacity>
+          </AnimatedPressable>
 
           {/* Campus Building Pixel Art at Bottom */}
           <CampusIllustration />
@@ -351,6 +453,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     position: 'relative',
     ...SHADOWS.small,
+  },
+  keycardBodySuccess: {
+    backgroundColor: COLORS.green,
   },
   keycardChip: {
     position: 'absolute',
@@ -439,6 +544,10 @@ const styles = StyleSheet.create({
   digitBoxFilled: {
     borderColor: BORDERS.color,
     backgroundColor: '#FFFFFF',
+  },
+  digitBoxSuccess: {
+    borderColor: COLORS.green,
+    backgroundColor: '#F0FDF4',
   },
   digitText: {
     fontFamily: TYPOGRAPHY.fontFamily.pixel,

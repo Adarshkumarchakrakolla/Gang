@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/theme';
 import { RetroButton } from '../../components/RetroButton';
+import { AnimatedProgressBar } from '../../components/animated/AnimatedProgressBar';
 import { useApprovalStore } from '../../store/approvalStore';
 import { useGangStore } from '../../store/gangStore';
 
@@ -226,14 +227,13 @@ export default function MutualApprovalScreen() {
             <Text style={styles.tallyTarget}>Target: ≥{Math.round(approvalThreshold * 100)}%</Text>
           </View>
 
-          {/* Progress Bar with 70% Marker */}
+          {/* Animated Progress Bar with 70% Marker */}
           <View style={styles.progressBarContainer}>
-            <View
-              style={[
-                styles.progressBarFill,
-                { width: `${Math.min(currentPercentage, 100)}%` },
-                isThresholdMet ? styles.progressBarMet : styles.progressBarPending,
-              ]}
+            <AnimatedProgressBar
+              progress={currentPercentage / 100}
+              height={18}
+              fillColor={isThresholdMet ? COLORS.green : COLORS.primary}
+              trackColor={COLORS.surface}
             />
             {/* 70% threshold marker line */}
             <View style={styles.thresholdMarker}>

@@ -4,20 +4,23 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
   TextInput,
-  Modal,
   KeyboardAvoidingView,
   Platform,
   Alert,
+  Animated,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/theme';
 import { RetroButton } from '../../components/RetroButton';
+import { AnimatedPressable } from '../../components/animated/AnimatedPressable';
+import { AnimatedModal } from '../../components/animated/AnimatedModal';
 import { useChatStore } from '../../store/chatStore';
 import { useGangStore } from '../../store/gangStore';
+import { triggerHaptic } from '../../lib/haptics';
+import { MOTION, getIsReducedMotion } from '../../lib/motion';
 
 const QUICK_PROMPTS = [
   '👋 Hey everyone!',
@@ -26,6 +29,109 @@ const QUICK_PROMPTS = [
   '💻 Anyone into hackathons?',
   '🎉 Looking forward to this!',
 ];
+
+/**
+ * Animated Message Bubble: slides in smoothly when sent or received.
+ */
+const AnimatedMessageBubble: React.FC<{
+  children: React.ReactNode;
+  isMe: boolean;
+}> = ({ children, isMe }) => {
+  const [translateYAnim] = useState(() => new Animated.Value(8));
+  const [opacityAnim] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    if (getIsReducedMotion()) {
+      translateYAnim.setValue(0);
+      opacityAnim.setValue(1);
+      return;
+    }
+
+    Animated.parallel([
+      Animated.spring(translateYAnim, {
+        toValue: 0,
+        ...MOTION.spring.gentle,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 1,
+        duration: MOTION.timing.fast,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [translateYAnim, opacityAnim]);
+
+  return (
+    <Animated.View
+      style={[
+        styles.messageWrapper,
+        isMe ? styles.myMessageWrapper : styles.theirMessageWrapper,
+        {
+          opacity: opacityAnim,
+          transform: [{ translateY: translateYAnim }],
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+};
+
+/**
+ * Animated Typing Indicator with 3 pulsing retro dots
+ */
+const TypingIndicator: React.FC = () => {
+  const [dot1] = useState(() => new Animated.Value(0));
+  const [dot2] = useState(() => new Animated.Value(0));
+  const [dot3] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    if (getIsReducedMotion()) return;
+
+    const createPulse = (dotAnim: Animated.Value, delay: number) => {
+      return Animated.loop(
+        Animated.sequence([
+          Animated.delay(delay),
+          Animated.timing(dotAnim, {
+            toValue: -4,
+            duration: 250,
+            useNativeDriver: true,
+          }),
+          Animated.timing(dotAnim, {
+            toValue: 0,
+            duration: 250,
+            useNativeDriver: true,
+          }),
+          Animated.delay(300),
+        ])
+      );
+    };
+
+    const anim1 = createPulse(dot1, 0);
+    const anim2 = createPulse(dot2, 120);
+    const anim3 = createPulse(dot3, 240);
+
+    anim1.start();
+    anim2.start();
+    anim3.start();
+
+    return () => {
+      anim1.stop();
+      anim2.stop();
+      anim3.stop();
+    };
+  }, [dot1, dot2, dot3]);
+
+  return (
+    <View style={styles.typingContainer}>
+      <View style={styles.typingBubble}>
+        <Animated.View style={[styles.typingDot, { transform: [{ translateY: dot1 }] }]} />
+        <Animated.View style={[styles.typingDot, { transform: [{ translateY: dot2 }] }]} />
+        <Animated.View style={[styles.typingDot, { transform: [{ translateY: dot3 }] }]} />
+      </View>
+      <Text style={styles.typingText}>Anonymous gang mate is active</Text>
+    </View>
+  );
+};
 
 export default function AnonymousRoomScreen() {
   const router = useRouter();
@@ -64,16 +170,18 @@ export default function AnonymousRoomScreen() {
   }, [roomId, initializeRoom, subscribeToRoom]);
 
   useEffect(() => {
-    // Auto scroll to bottom when new message arrives
-    setTimeout(() => {
+    // Auto scroll to bottom smoothly when new message arrives
+    const timer = setTimeout(() => {
       scrollViewRef.current?.scrollToEnd({ animated: true });
-    }, 150);
+    }, 120);
+    return () => clearTimeout(timer);
   }, [messages.length]);
 
   const handleSend = async () => {
     if (!inputText.trim()) return;
     const textToSend = inputText;
     setInputText('');
+    triggerHaptic('light');
 
     try {
       await sendMessage(roomId, textToSend);
@@ -83,6 +191,7 @@ export default function AnonymousRoomScreen() {
   };
 
   const handleQuickPrompt = async (prompt: string) => {
+    triggerHaptic('light');
     try {
       await quickReply(roomId, prompt);
     } catch {
@@ -98,13 +207,14 @@ export default function AnonymousRoomScreen() {
       >
         {/* Custom Retro Header */}
         <View style={styles.header}>
-          <TouchableOpacity
+          <AnimatedPressable
             style={styles.backButton}
             onPress={() => router.back()}
             accessibilityLabel="Back to gang"
+            hapticFeedback="light"
           >
             <Ionicons name="arrow-back" size={20} color={COLORS.textPrimary} />
-          </TouchableOpacity>
+          </AnimatedPressable>
 
           <View style={styles.headerTitleContainer}>
             <Text style={styles.gangTitle} numberOfLines={1}>
@@ -118,13 +228,14 @@ export default function AnonymousRoomScreen() {
             </View>
           </View>
 
-          <TouchableOpacity
+          <AnimatedPressable
             style={styles.infoButton}
             onPress={() => setShowInfoModal(true)}
             accessibilityLabel="Chat rules info"
+            hapticFeedback="light"
           >
             <Ionicons name="shield-checkmark-outline" size={20} color={COLORS.textPrimary} />
-          </TouchableOpacity>
+          </AnimatedPressable>
         </View>
 
         {/* Top Anonymity Notice Banner */}
@@ -141,12 +252,13 @@ export default function AnonymousRoomScreen() {
             <Text style={styles.actionBannerTitle}>Mutual Approval Ready</Text>
             <Text style={styles.actionBannerDesc}>Check votes & confirm your choice (≥70% needed)</Text>
           </View>
-          <TouchableOpacity
+          <AnimatedPressable
             style={styles.actionBannerBtn}
             onPress={() => router.push(`/chat/mutual-approval?gangId=${roomId}` as any)}
+            hapticFeedback="light"
           >
             <Text style={styles.actionBannerBtnText}>Vote →</Text>
-          </TouchableOpacity>
+          </AnimatedPressable>
         </View>
 
         {/* Message Feed */}
@@ -179,13 +291,7 @@ export default function AnonymousRoomScreen() {
           {messages.map((item) => {
             const isMe = item.isCurrentUser;
             return (
-              <View
-                key={item.id}
-                style={[
-                  styles.messageWrapper,
-                  isMe ? styles.myMessageWrapper : styles.theirMessageWrapper,
-                ]}
-              >
+              <AnimatedMessageBubble key={item.id} isMe={isMe}>
                 {!isMe && (
                   <View style={styles.avatarBubble}>
                     <Text style={styles.avatarEmoji}>{item.senderAvatarEmoji}</Text>
@@ -219,35 +325,40 @@ export default function AnonymousRoomScreen() {
                     {item.content}
                   </Text>
                 </View>
-              </View>
+              </AnimatedMessageBubble>
             );
           })}
+
+          {/* Typing Indicator */}
+          <TypingIndicator />
         </ScrollView>
 
         {/* Quick Reactions Bar */}
         <View style={styles.quickPromptsContainer}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickPromptsScroll}>
             {QUICK_PROMPTS.map((prompt, idx) => (
-              <TouchableOpacity
+              <AnimatedPressable
                 key={idx}
                 style={styles.quickPromptChip}
                 onPress={() => handleQuickPrompt(prompt)}
+                hapticFeedback="light"
               >
                 <Text style={styles.quickPromptText}>{prompt}</Text>
-              </TouchableOpacity>
+              </AnimatedPressable>
             ))}
           </ScrollView>
         </View>
 
         {/* Input Row */}
         <View style={styles.inputContainer}>
-          <TouchableOpacity
+          <AnimatedPressable
             style={styles.emojiToggleBtn}
             onPress={() => setShowEmojiPicker(!showEmojiPicker)}
             accessibilityLabel="Toggle emojis"
+            hapticFeedback="light"
           >
             <Ionicons name="happy-outline" size={22} color={COLORS.textPrimary} />
-          </TouchableOpacity>
+          </AnimatedPressable>
 
           <TextInput
             style={styles.textInput}
@@ -260,61 +371,61 @@ export default function AnonymousRoomScreen() {
             onSubmitEditing={handleSend}
           />
 
-          <TouchableOpacity
+          <AnimatedPressable
             style={[
               styles.sendButton,
-              !inputText.trim() && styles.sendButtonDisabled,
+              inputText.trim() ? styles.sendButtonActive : styles.sendButtonDisabled,
             ]}
             onPress={handleSend}
             disabled={!inputText.trim()}
             accessibilityLabel="Send message"
+            hapticFeedback={inputText.trim() ? 'light' : false}
           >
             <Ionicons name="paper-plane" size={18} color="#FFF" />
-          </TouchableOpacity>
+          </AnimatedPressable>
         </View>
 
-        {/* Anonymity Guidelines Modal */}
-        <Modal
+        {/* Interactive Anonymity Guidelines Animated Modal */}
+        <AnimatedModal
           visible={showInfoModal}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setShowInfoModal(false)}
+          onClose={() => setShowInfoModal(false)}
         >
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <View style={styles.modalHeader}>
-                <Ionicons name="shield-checkmark" size={24} color={COLORS.accent} />
-                <Text style={styles.modalTitle}>Anonymity Rules</Text>
-              </View>
-
-              <Text style={styles.modalDesc}>
-                In GANG, the entire confirmed group and candidates interact together in ONE shared anonymous room.
-              </Text>
-
-              <View style={styles.ruleItem}>
-                <Text style={styles.ruleBullet}>1.</Text>
-                <Text style={styles.ruleText}>Real names and photos remain encrypted and hidden.</Text>
-              </View>
-
-              <View style={styles.ruleItem}>
-                <Text style={styles.ruleBullet}>2.</Text>
-                <Text style={styles.ruleText}>Phone numbers & emails are automatically masked for your safety.</Text>
-              </View>
-
-              <View style={styles.ruleItem}>
-                <Text style={styles.ruleBullet}>3.</Text>
-                <Text style={styles.ruleText}>Identities unlock ONLY when you click &apos;Yes, Join&apos; AND 70% of gang members approve.</Text>
-              </View>
-
-              <RetroButton
-                title="I UNDERSTAND"
-                variant="primary"
-                onPress={() => setShowInfoModal(false)}
-                style={{ marginTop: SPACING.lg, width: '100%' }}
-              />
-            </View>
+          <View style={styles.modalHeader}>
+            <Ionicons name="shield-checkmark" size={28} color={COLORS.primary} />
+            <Text style={styles.modalTitle}>Anonymity Rules</Text>
           </View>
-        </Modal>
+
+          <Text style={styles.modalDesc}>
+            To protect student safety and ensure genuine connections, GANG enforces strict campus privacy:
+          </Text>
+
+          <View style={styles.ruleItem}>
+            <Text style={styles.ruleBullet}>•</Text>
+            <Text style={styles.ruleText}>
+              Phone numbers, roll numbers, and emails are auto-redacted in real time.
+            </Text>
+          </View>
+
+          <View style={styles.ruleItem}>
+            <Text style={styles.ruleBullet}>•</Text>
+            <Text style={styles.ruleText}>
+              All members vote anonymously in Mutual Approval (≥70% consensus required).
+            </Text>
+          </View>
+
+          <View style={styles.ruleItem}>
+            <Text style={styles.ruleBullet}>•</Text>
+            <Text style={styles.ruleText}>
+              Real names and avatars unlock only when both you and the gang approve each other.
+            </Text>
+          </View>
+
+          <RetroButton
+            title="I UNDERSTAND"
+            onPress={() => setShowInfoModal(false)}
+            style={{ marginTop: SPACING.md }}
+          />
+        </AnimatedModal>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -582,6 +693,34 @@ const styles = StyleSheet.create({
   theirMessageText: {
     color: COLORS.textPrimary,
   },
+  typingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: SPACING.xs,
+    paddingHorizontal: 4,
+  },
+  typingBubble: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.surface,
+    borderWidth: 1.5,
+    borderColor: BORDERS.color,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    marginRight: 8,
+    gap: 4,
+  },
+  typingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: COLORS.primary,
+  },
+  typingText: {
+    fontSize: 10,
+    color: COLORS.textSecondary,
+    fontFamily: TYPOGRAPHY.fontFamily.regular,
+  },
   quickPromptsContainer: {
     backgroundColor: COLORS.background,
     borderTopWidth: 1,
@@ -634,32 +773,18 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: BORDERS.radius.md,
-    backgroundColor: COLORS.secondary,
     borderWidth: 2,
     borderColor: BORDERS.color,
     justifyContent: 'center',
     alignItems: 'center',
     ...SHADOWS.retro,
   },
+  sendButtonActive: {
+    backgroundColor: COLORS.primary,
+  },
   sendButtonDisabled: {
     backgroundColor: COLORS.textSecondary,
     opacity: 0.5,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: SPACING.lg,
-  },
-  modalContent: {
-    backgroundColor: COLORS.surface,
-    borderWidth: BORDERS.width,
-    borderColor: BORDERS.color,
-    borderRadius: BORDERS.radius.lg,
-    padding: SPACING.lg,
-    width: '100%',
-    ...SHADOWS.retro,
   },
   modalHeader: {
     flexDirection: 'row',

@@ -2,10 +2,16 @@ import React from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, BORDERS } from '../../constants/theme';
+import { triggerHaptic } from '../../lib/haptics';
 
 export default function TabsLayout() {
   return (
     <Tabs
+      screenListeners={{
+        tabPress: () => {
+          triggerHaptic('selection');
+        },
+      }}
       screenOptions={{
         headerStyle: { backgroundColor: COLORS.background },
         headerTintColor: COLORS.textPrimary,

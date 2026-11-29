@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
@@ -20,6 +19,8 @@ import { RetroButton } from '../../components/RetroButton';
 import { RetroInput } from '../../components/RetroInput';
 import { StepProgressBar } from '../../components/StepProgressBar';
 import { InterestChip } from '../../components/InterestChip';
+import { AnimatedPressable } from '../../components/animated/AnimatedPressable';
+import { AnimatedFadeIn } from '../../components/animated/AnimatedFadeIn';
 import { useAuthStore, generateVibeId } from '../../store/authStore';
 
 const DEFAULT_AVATARS = [
@@ -145,49 +146,60 @@ export default function CompleteProfileScreen() {
           showsVerticalScrollIndicator={false}
         >
           {/* Top Bar with Back Arrow */}
-          <View style={styles.topBar}>
-            <TouchableOpacity
-              onPress={() => router.back()}
-              style={styles.backButton}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            >
-              <Ionicons name="arrow-back" size={26} color={COLORS.textPrimary} />
-            </TouchableOpacity>
-          </View>
+          <AnimatedFadeIn delay={0}>
+            <View style={styles.topBar}>
+              <AnimatedPressable
+                onPress={() => router.back()}
+                style={styles.backButton}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                hapticFeedback="light"
+              >
+                <Ionicons name="arrow-back" size={26} color={COLORS.textPrimary} />
+              </AnimatedPressable>
+            </View>
+          </AnimatedFadeIn>
 
           {/* Retro Logo */}
-          <View style={styles.logoWrapper}>
-            <RetroLogo size="medium" showSubtitle={true} />
-          </View>
+          <AnimatedFadeIn delay={40}>
+            <View style={styles.logoWrapper}>
+              <RetroLogo size="medium" showSubtitle={true} />
+            </View>
+          </AnimatedFadeIn>
 
           {/* Step Progress Bar (Step 3 Active) */}
-          <StepProgressBar currentStep={3} />
+          <AnimatedFadeIn delay={80}>
+            <StepProgressBar currentStep={3} />
+          </AnimatedFadeIn>
 
           {/* Title & Subtitle */}
-          <View style={styles.titleSection}>
-            <Text style={styles.title}>Complete Your Profile</Text>
-            <Text style={styles.subtitle}>
-              Set up your GANG identity and tell us about your vibes.
-            </Text>
-          </View>
+          <AnimatedFadeIn delay={110}>
+            <View style={styles.titleSection}>
+              <Text style={styles.title}>Complete Your Profile</Text>
+              <Text style={styles.subtitle}>
+                Set up your GANG identity and tell us about your vibes.
+              </Text>
+            </View>
+          </AnimatedFadeIn>
 
           {/* Avatar Selection Circle with Camera Icon */}
-          <View style={styles.avatarSection}>
-            <TouchableOpacity
-              onPress={handlePickAvatar}
-              style={styles.avatarContainer}
-              activeOpacity={0.8}
-            >
-              <Image
-                source={{ uri: avatarUri }}
-                style={styles.avatarImage}
-                contentFit="cover"
-              />
-              <View style={styles.cameraBadge}>
-                <Ionicons name="camera" size={18} color="#121212" />
-              </View>
-            </TouchableOpacity>
-          </View>
+          <AnimatedFadeIn delay={150}>
+            <View style={styles.avatarSection}>
+              <AnimatedPressable
+                onPress={handlePickAvatar}
+                style={styles.avatarContainer}
+                hapticFeedback="light"
+              >
+                <Image
+                  source={{ uri: avatarUri }}
+                  style={styles.avatarImage}
+                  contentFit="cover"
+                />
+                <View style={styles.cameraBadge}>
+                  <Ionicons name="camera" size={18} color="#121212" />
+                </View>
+              </AnimatedPressable>
+            </View>
+          </AnimatedFadeIn>
 
           {/* Gang ID Immutable Badge */}
           <View style={styles.gangIdBadgeCard}>

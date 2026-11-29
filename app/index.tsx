@@ -1,17 +1,33 @@
-import React, { useEffect } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, Animated } from 'react-native';
 import { useRouter } from 'expo-router';
 import { COLORS, BORDERS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
 import { RetroLogo } from '../components/RetroLogo';
 import { useAuthStore } from '../store/authStore';
+import { MOTION, getIsReducedMotion } from '../lib/motion';
 
 export default function IndexScreen() {
   const router = useRouter();
   const { session, profile, isInitialized, initializeAuth } = useAuthStore();
+  const [cardScale] = useState(() => new Animated.Value(0.92));
+  const [progressAnim] = useState(() => new Animated.Value(10));
 
   useEffect(() => {
     initializeAuth();
-  }, [initializeAuth]);
+
+    if (!getIsReducedMotion()) {
+      Animated.spring(cardScale, {
+        toValue: 1,
+        ...MOTION.spring.gentle,
+      }).start();
+
+      Animated.timing(progressAnim, {
+        toValue: 92,
+        duration: 1100,
+        useNativeDriver: false,
+      }).start();
+    }
+  }, [initializeAuth, cardScale, progressAnim]);
 
   useEffect(() => {
     if (!isInitialized) return;
@@ -34,13 +50,23 @@ export default function IndexScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.card}>
+      <Animated.View style={[styles.card, { transform: [{ scale: cardScale }] }]}>
         <RetroLogo size="medium" showSubtitle={true} />
         <View style={styles.progressBarContainer}>
-          <View style={styles.progressBar} />
+          <Animated.View
+            style={[
+              styles.progressBar,
+              {
+                width: progressAnim.interpolate({
+                  inputRange: [0, 100],
+                  outputRange: ['0%', '100%'],
+                }),
+              },
+            ]}
+          />
         </View>
         <Text style={styles.loadingText}>CHECKING CAMPUS SESSION...</Text>
-      </View>
+      </Animated.View>
     </View>
   );
 }

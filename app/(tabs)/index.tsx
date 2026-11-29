@@ -4,8 +4,9 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
   Dimensions,
+  Animated,
+  RefreshControl,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,8 +14,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/theme';
 import { RetroLogo } from '../../components/RetroLogo';
+import { AnimatedPressable } from '../../components/animated/AnimatedPressable';
+import { AnimatedCard } from '../../components/animated/AnimatedCard';
+import { AnimatedFadeIn } from '../../components/animated/AnimatedFadeIn';
 import { useAuthStore } from '../../store/authStore';
 import { useGangStore } from '../../store/gangStore';
+import { triggerHaptic } from '../../lib/haptics';
+import { getIsReducedMotion } from '../../lib/motion';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -38,12 +44,72 @@ export default function HomeScreen() {
   } = useGangStore();
 
   const [activeCardIndex, setActiveCardIndex] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Subtle floating animation for Hero Banner emoji
+  const [floatAnim] = useState(() => new Animated.Value(0));
+  // Pulsing animation for notification dot
+  const [pulseAnim] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     fetchGangs();
   }, [fetchGangs]);
 
-  const displayName = profile?.display_name || 'Midnight_Crew';
+  useEffect(() => {
+    if (getIsReducedMotion()) return;
+
+    // Subtle gentle float
+    const floatLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(floatAnim, {
+          toValue: -6,
+          duration: 1400,
+          useNativeDriver: true,
+        }),
+        Animated.timing(floatAnim, {
+          toValue: 0,
+          duration: 1400,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    // Subtle dot pulse
+    const pulseLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, {
+          toValue: 1.35,
+          duration: 900,
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulseAnim, {
+          toValue: 1,
+          duration: 900,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    floatLoop.start();
+    pulseLoop.start();
+
+    return () => {
+      floatLoop.stop();
+      pulseLoop.stop();
+    };
+  }, [floatAnim, pulseAnim]);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    triggerHaptic('light');
+    try {
+      await fetchGangs();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const displayName = profile?.display_name || 'Campus_Explorer';
   const vibeId = profile?.vibe_id || 'GANG#4827';
   const avatarUrl =
     profile?.avatar_url || 'https://api.dicebear.com/7.x/bottts/png?seed=gang_1';
@@ -62,71 +128,96 @@ export default function HomeScreen() {
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={[COLORS.primary]}
+            tintColor={COLORS.primary}
+          />
+        }
       >
-        {/* Header with Retro Logo & Notification Bell */}
-        <View style={styles.topHeader}>
-          <View style={styles.headerLeftSpacer} />
-          <RetroLogo size="small" showSubtitle={true} />
-          <TouchableOpacity
-            style={styles.bellButton}
-            onPress={() => router.push('/settings')}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <Ionicons name="notifications-outline" size={26} color={COLORS.textPrimary} />
-            <View style={styles.bellBadgeDot} />
-          </TouchableOpacity>
-        </View>
+        {/* Header with Retro Logo & Animated Notification Bell */}
+        <AnimatedFadeIn delay={0}>
+          <View style={styles.topHeader}>
+            <View style={styles.headerLeftSpacer} />
+            <RetroLogo size="small" showSubtitle={true} />
+            <AnimatedPressable
+              style={styles.bellButton}
+              onPress={() => router.push('/settings')}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              hapticFeedback="light"
+            >
+              <Ionicons name="notifications-outline" size={26} color={COLORS.textPrimary} />
+              <Animated.View
+                style={[
+                  styles.bellBadgeDot,
+                  { transform: [{ scale: pulseAnim }] },
+                ]}
+              />
+            </AnimatedPressable>
+          </View>
+        </AnimatedFadeIn>
 
         {/* Greeting Row */}
-        <View style={styles.greetingRow}>
-          <View style={styles.avatarWrapper}>
-            <Image source={{ uri: avatarUrl }} style={styles.avatarImage} contentFit="cover" />
+        <AnimatedFadeIn delay={60} slideDistance={10}>
+          <View style={styles.greetingRow}>
+            <View style={styles.avatarWrapper}>
+              <Image source={{ uri: avatarUrl }} style={styles.avatarImage} contentFit="cover" />
+            </View>
+            <View style={styles.greetingTextCol}>
+              <Text style={styles.greetingName}>Hey, {displayName}! 👋</Text>
+              <Text style={styles.greetingVibeId}>{vibeId}</Text>
+            </View>
           </View>
-          <View style={styles.greetingTextCol}>
-            <Text style={styles.greetingName}>Hey, {displayName}! 👋</Text>
-            <Text style={styles.greetingVibeId}>{vibeId}</Text>
-          </View>
-        </View>
+        </AnimatedFadeIn>
 
-        {/* Hero Banner Card */}
-        <View style={styles.heroBanner}>
-          <View style={styles.heroTextCol}>
-            <Text style={styles.heroTitle}>Your Campus Circles Await!</Text>
-            <Text style={styles.heroSubtitle}>Small groups • Same vibes • Real people</Text>
+        {/* Hero Banner Card with Floating Decorative Motion */}
+        <AnimatedFadeIn delay={110} slideDistance={14}>
+          <View style={styles.heroBanner}>
+            <View style={styles.heroTextCol}>
+              <Text style={styles.heroTitle}>Your Campus Circles Await!</Text>
+              <Text style={styles.heroSubtitle}>Small groups • Same vibes • Real people</Text>
+            </View>
+            <Animated.View
+              style={[
+                styles.heroIllustration,
+                { transform: [{ translateY: floatAnim }] },
+              ]}
+            >
+              <Text style={{ fontSize: 52 }}>🎧</Text>
+            </Animated.View>
           </View>
-          <View style={styles.heroIllustration}>
-            <Text style={{ fontSize: 52 }}>🎧</Text>
-          </View>
-        </View>
+        </AnimatedFadeIn>
 
-        {/* Quick Action 4-Grid */}
+        {/* Quick Action 4-Grid with Tactile Press Animation */}
         <View style={styles.actionGrid}>
           {/* 1: Discover Gangs */}
-          <TouchableOpacity
+          <AnimatedPressable
             style={[styles.actionCard, styles.actionCardPrimary]}
             onPress={() => router.push('/(tabs)/discover')}
-            activeOpacity={0.8}
+            hapticFeedback="light"
           >
             <View style={styles.actionIconBox}>
               <Ionicons name="search" size={22} color={COLORS.textPrimary} />
             </View>
             <Text style={styles.actionCardText}>Discover{'\n'}Gangs</Text>
-          </TouchableOpacity>
+          </AnimatedPressable>
 
           {/* 2: Create Gang */}
-          <TouchableOpacity
+          <AnimatedPressable
             style={styles.actionCard}
             onPress={() => router.push('/gang/create')}
-            activeOpacity={0.8}
+            hapticFeedback="light"
           >
             <View style={styles.actionIconBox}>
               <Ionicons name="people" size={22} color={COLORS.textPrimary} />
             </View>
             <Text style={styles.actionCardText}>Create{'\n'}Gang</Text>
-          </TouchableOpacity>
+          </AnimatedPressable>
 
           {/* 3: Quick Join */}
-          <TouchableOpacity
+          <AnimatedPressable
             style={styles.actionCard}
             onPress={() => {
               if (tailoredGangs.length > 0) {
@@ -136,35 +227,37 @@ export default function HomeScreen() {
                 });
               }
             }}
-            activeOpacity={0.8}
+            hapticFeedback="light"
           >
             <View style={styles.actionIconBox}>
               <Ionicons name="flash" size={22} color={COLORS.secondary} />
             </View>
             <Text style={styles.actionCardText}>Quick{'\n'}Join</Text>
-          </TouchableOpacity>
+          </AnimatedPressable>
 
           {/* 4: Saved Gangs */}
-          <TouchableOpacity
+          <AnimatedPressable
             style={styles.actionCard}
             onPress={() => router.push('/(tabs)/my-gangs')}
-            activeOpacity={0.8}
+            hapticFeedback="light"
           >
             <View style={styles.actionIconBox}>
               <Ionicons name="bookmark-outline" size={22} color={COLORS.textPrimary} />
             </View>
             <Text style={styles.actionCardText}>Saved{'\n'}Gangs</Text>
-          </TouchableOpacity>
+          </AnimatedPressable>
         </View>
 
         {/* Section: Gangs Tailored For You */}
-        <View style={styles.sectionHeaderBadge}>
-          <Text style={styles.sectionHeaderIcon}>🎯</Text>
-          <Text style={styles.sectionHeaderText}>Gangs Tailored For You</Text>
-        </View>
-        <Text style={styles.sectionSubtext}>
-          Picked based on your interests: Gaming, Movies, Travel
-        </Text>
+        <AnimatedFadeIn delay={180}>
+          <View style={styles.sectionHeaderBadge}>
+            <Text style={styles.sectionHeaderIcon}>🎯</Text>
+            <Text style={styles.sectionHeaderText}>Gangs Tailored For You</Text>
+          </View>
+          <Text style={styles.sectionSubtext}>
+            Picked based on your campus interests & vibes
+          </Text>
+        </AnimatedFadeIn>
 
         {/* Tailored Gangs Horizontal Carousel */}
         <ScrollView
@@ -180,7 +273,7 @@ export default function HomeScreen() {
           contentContainerStyle={{ paddingRight: SPACING.md }}
         >
           {tailoredGangs.map((gang, index) => (
-            <TouchableOpacity
+            <AnimatedPressable
               key={gang.id}
               style={[
                 styles.tailoredCard,
@@ -196,7 +289,7 @@ export default function HomeScreen() {
                   params: { id: gang.id },
                 })
               }
-              activeOpacity={0.85}
+              hapticFeedback="light"
             >
               {/* Match Badge */}
               <View style={styles.matchPillBadge}>
@@ -226,11 +319,11 @@ export default function HomeScreen() {
                   </View>
                 </View>
               </View>
-            </TouchableOpacity>
+            </AnimatedPressable>
           ))}
         </ScrollView>
 
-        {/* Carousel Pagination Dots */}
+        {/* Carousel Pagination Dots with Active Expansion */}
         <View style={styles.dotsRow}>
           {tailoredGangs.map((_, i) => (
             <View
@@ -244,17 +337,19 @@ export default function HomeScreen() {
         </View>
 
         {/* Section: Interesting Gangs */}
-        <View style={styles.interestingHeaderRow}>
-          <View style={styles.sectionHeaderBadge}>
-            <Text style={styles.sectionHeaderIcon}>💡</Text>
-            <Text style={styles.sectionHeaderText}>Interesting Gangs</Text>
+        <AnimatedFadeIn delay={220}>
+          <View style={styles.interestingHeaderRow}>
+            <View style={styles.sectionHeaderBadge}>
+              <Text style={styles.sectionHeaderIcon}>💡</Text>
+              <Text style={styles.sectionHeaderText}>Interesting Gangs</Text>
+            </View>
+            <AnimatedPressable onPress={() => router.push('/(tabs)/discover')} hapticFeedback="light">
+              <Text style={styles.seeAllText}>See All →</Text>
+            </AnimatedPressable>
           </View>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/discover')}>
-            <Text style={styles.seeAllText}>See All →</Text>
-          </TouchableOpacity>
-        </View>
+        </AnimatedFadeIn>
 
-        {/* Category Filter Pills */}
+        {/* Category Filter Pills with Tactile Pop */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -266,14 +361,16 @@ export default function HomeScreen() {
               selectedInterest.toLowerCase() === cat.label.toLowerCase() ||
               (selectedInterest === 'All' && cat.id === 'all');
             return (
-              <TouchableOpacity
+              <AnimatedPressable
                 key={cat.id}
                 style={[
                   styles.categoryPill,
                   isSelected && styles.categoryPillActive,
                 ]}
-                onPress={() => setSelectedInterest(cat.label)}
-                activeOpacity={0.7}
+                onPress={() => {
+                  setSelectedInterest(cat.label);
+                }}
+                hapticFeedback="selection"
               >
                 {cat.emoji ? (
                   <Text style={styles.catEmoji}>{cat.emoji}</Text>
@@ -286,24 +383,24 @@ export default function HomeScreen() {
                 >
                   {cat.label}
                 </Text>
-              </TouchableOpacity>
+              </AnimatedPressable>
             );
           })}
         </ScrollView>
 
-        {/* Feed of Interesting Gangs */}
+        {/* Feed of Interesting Gangs with AnimatedCard */}
         <View style={styles.gangsList}>
-          {filteredGangs.slice(0, 3).map((item) => (
-            <TouchableOpacity
+          {filteredGangs.slice(0, 3).map((item, index) => (
+            <AnimatedCard
               key={item.id}
-              style={styles.feedCard}
+              delay={index * 50}
               onPress={() =>
                 router.push({
                   pathname: '/gang/[id]',
                   params: { id: item.id },
                 })
               }
-              activeOpacity={0.8}
+              style={styles.feedCard}
             >
               <View style={styles.feedCardHeader}>
                 <Text style={styles.feedCardTitle}>{item.name}</Text>
@@ -322,7 +419,7 @@ export default function HomeScreen() {
                   <Text style={styles.feedActionText}>Request →</Text>
                 </View>
               </View>
-            </TouchableOpacity>
+            </AnimatedCard>
           ))}
         </View>
 
@@ -370,23 +467,24 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: 4,
     backgroundColor: COLORS.error,
-    borderWidth: 1.5,
-    borderColor: COLORS.background,
   },
   greetingRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginVertical: SPACING.sm,
+    marginTop: SPACING.sm,
+    marginBottom: SPACING.sm,
   },
   avatarWrapper: {
     width: 48,
     height: 48,
     borderRadius: 24,
+    backgroundColor: '#FFE57F',
     borderWidth: BORDERS.width,
     borderColor: BORDERS.color,
-    backgroundColor: COLORS.primary,
     overflow: 'hidden',
-    marginRight: SPACING.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: SPACING.sm,
     ...SHADOWS.small,
   },
   avatarImage: {
@@ -404,59 +502,69 @@ const styles = StyleSheet.create({
   },
   greetingVibeId: {
     fontFamily: TYPOGRAPHY.fontFamily.pixel,
-    fontSize: 11,
-    fontWeight: '800',
-    color: COLORS.textSecondary,
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#D97706',
     letterSpacing: 1,
+    marginTop: 2,
   },
   heroBanner: {
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.primary, // #FBBF24
     borderWidth: BORDERS.width,
     borderColor: BORDERS.color,
     borderRadius: BORDERS.radius.lg,
-    padding: SPACING.lg,
+    padding: SPACING.md,
     flexDirection: 'row',
     alignItems: 'center',
-    marginVertical: SPACING.sm,
+    justifyContent: 'space-between',
+    marginBottom: SPACING.md,
+    overflow: 'hidden',
     ...SHADOWS.retro,
   },
   heroTextCol: {
     flex: 1,
+    paddingRight: SPACING.sm,
   },
   heroTitle: {
-    fontFamily: TYPOGRAPHY.fontFamily.bold,
-    fontSize: TYPOGRAPHY.size.lg,
+    fontFamily: TYPOGRAPHY.fontFamily.pixel,
+    fontSize: TYPOGRAPHY.size.md + 1,
     fontWeight: '900',
     color: COLORS.textPrimary,
-    lineHeight: 22,
+    letterSpacing: 0.5,
     marginBottom: 4,
   },
   heroSubtitle: {
     fontFamily: TYPOGRAPHY.fontFamily.regular,
-    fontSize: TYPOGRAPHY.size.xs,
-    color: COLORS.textSecondary,
+    fontSize: TYPOGRAPHY.size.xs + 1,
+    color: COLORS.textPrimary,
+    lineHeight: 16,
   },
   heroIllustration: {
-    marginLeft: SPACING.sm,
+    width: 60,
+    height: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   actionGrid: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginVertical: SPACING.md,
+    marginBottom: SPACING.lg,
+    gap: 8,
   },
   actionCard: {
-    width: '23%',
+    flex: 1,
     backgroundColor: COLORS.surface,
     borderWidth: BORDERS.width,
     borderColor: BORDERS.color,
     borderRadius: BORDERS.radius.md,
     paddingVertical: SPACING.sm,
+    paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
     ...SHADOWS.small,
   },
   actionCardPrimary: {
-    backgroundColor: COLORS.primary, // Yellow
+    backgroundColor: '#FFE57F',
   },
   actionIconBox: {
     marginBottom: 4,
@@ -472,87 +580,76 @@ const styles = StyleSheet.create({
   sectionHeaderBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFE8A3',
-    borderWidth: 1.5,
-    borderColor: BORDERS.color,
-    borderRadius: 14,
-    paddingVertical: 3,
-    paddingHorizontal: SPACING.sm,
-    alignSelf: 'flex-start',
-    marginTop: SPACING.sm,
+    marginBottom: 2,
   },
   sectionHeaderIcon: {
-    fontSize: 14,
-    marginRight: 4,
+    fontSize: 16,
+    marginRight: 6,
   },
   sectionHeaderText: {
     fontFamily: TYPOGRAPHY.fontFamily.bold,
-    fontSize: TYPOGRAPHY.size.sm,
+    fontSize: TYPOGRAPHY.size.md,
     fontWeight: '800',
     color: COLORS.textPrimary,
   },
   sectionSubtext: {
     fontFamily: TYPOGRAPHY.fontFamily.regular,
-    fontSize: 11,
+    fontSize: TYPOGRAPHY.size.xs + 1,
     color: COLORS.textSecondary,
-    marginTop: 4,
     marginBottom: SPACING.sm,
   },
   horizontalScroll: {
-    marginVertical: SPACING.xs,
+    marginBottom: SPACING.xs,
   },
   tailoredCard: {
-    width: SCREEN_WIDTH * 0.58,
-    backgroundColor: COLORS.surface,
+    width: SCREEN_WIDTH - 64,
+    height: 170,
     borderWidth: BORDERS.width,
     borderColor: BORDERS.color,
     borderRadius: BORDERS.radius.lg,
     padding: SPACING.md,
     marginRight: SPACING.md,
-    position: 'relative',
+    justifyContent: 'space-between',
     ...SHADOWS.retro,
   },
   cardTintPurple: {
-    backgroundColor: '#F3E8FF',
+    backgroundColor: '#E8EAFF',
   },
   cardTintOrange: {
-    backgroundColor: '#FFEDD5',
+    backgroundColor: '#FFE8D6',
   },
   cardTintGreen: {
-    backgroundColor: '#DCFCE7',
+    backgroundColor: '#E0F8E8',
   },
   matchPillBadge: {
-    position: 'absolute',
-    top: SPACING.sm,
-    right: SPACING.sm,
-    backgroundColor: COLORS.surface,
+    alignSelf: 'flex-start',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
     borderColor: BORDERS.color,
-    borderRadius: 8,
-    paddingVertical: 2,
-    paddingHorizontal: 6,
+    borderRadius: BORDERS.radius.pill,
+    paddingVertical: 3,
+    paddingHorizontal: 8,
   },
   matchPillText: {
     fontFamily: TYPOGRAPHY.fontFamily.bold,
-    fontSize: 10,
-    fontWeight: '800',
+    fontSize: 11,
+    fontWeight: '900',
     color: COLORS.textPrimary,
   },
   cardCenterArt: {
-    height: 74,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: SPACING.sm,
+    marginVertical: -SPACING.xs,
   },
   cardBottomInfo: {
-    marginTop: SPACING.xs,
+    width: '100%',
   },
   tailoredTitle: {
     fontFamily: TYPOGRAPHY.fontFamily.bold,
-    fontSize: TYPOGRAPHY.size.md,
-    fontWeight: '800',
+    fontSize: TYPOGRAPHY.size.md + 1,
+    fontWeight: '900',
     color: COLORS.textPrimary,
-    marginBottom: 4,
+    marginBottom: 2,
   },
   tailoredMetaRow: {
     flexDirection: 'row',
@@ -560,48 +657,51 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   tailoredSpots: {
-    fontFamily: TYPOGRAPHY.fontFamily.bold,
-    fontSize: 11,
+    fontFamily: TYPOGRAPHY.fontFamily.regular,
+    fontSize: 12,
     color: COLORS.textSecondary,
   },
   tagPill: {
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
     borderColor: BORDERS.color,
-    borderRadius: 6,
-    paddingVertical: 1,
-    paddingHorizontal: 6,
+    borderRadius: BORDERS.radius.pill,
+    paddingVertical: 2,
+    paddingHorizontal: 8,
   },
   tagPillText: {
+    fontFamily: TYPOGRAPHY.fontFamily.bold,
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '800',
     color: COLORS.textPrimary,
   },
   dotsRow: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
+    marginVertical: SPACING.xs + 2,
     gap: 6,
-    marginVertical: SPACING.sm,
   },
   miniDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    borderWidth: 1.5,
+    height: 6,
+    borderRadius: 3,
+    borderWidth: 1,
     borderColor: BORDERS.color,
   },
   miniDotActive: {
+    width: 16,
     backgroundColor: COLORS.primary,
   },
   miniDotInactive: {
-    backgroundColor: 'transparent',
+    width: 6,
+    backgroundColor: COLORS.surfaceSecondary,
   },
   interestingHeaderRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
     marginTop: SPACING.sm,
+    marginBottom: SPACING.xs,
   },
   seeAllText: {
     fontFamily: TYPOGRAPHY.fontFamily.bold,
@@ -610,7 +710,7 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
   },
   categoryScroll: {
-    marginVertical: SPACING.xs,
+    marginBottom: SPACING.sm,
   },
   categoryPill: {
     flexDirection: 'row',
@@ -618,22 +718,22 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderWidth: BORDERS.width,
     borderColor: BORDERS.color,
-    borderRadius: BORDERS.radius.pill,
-    paddingVertical: SPACING.xs + 2,
-    paddingHorizontal: SPACING.md,
-    marginRight: SPACING.sm,
+    borderRadius: BORDERS.radius.lg,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    marginRight: SPACING.xs + 2,
     ...SHADOWS.small,
   },
   categoryPillActive: {
     backgroundColor: COLORS.primary,
   },
   catEmoji: {
+    fontSize: 14,
     marginRight: 4,
-    fontSize: 13,
   },
   catText: {
     fontFamily: TYPOGRAPHY.fontFamily.bold,
-    fontSize: TYPOGRAPHY.size.xs,
+    fontSize: 12,
     fontWeight: '800',
     color: COLORS.textPrimary,
   },
@@ -641,56 +741,56 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
   },
   gangsList: {
-    marginTop: SPACING.xs,
+    gap: SPACING.sm,
+    marginBottom: SPACING.lg,
   },
   feedCard: {
-    backgroundColor: COLORS.surface,
-    borderWidth: BORDERS.width,
-    borderColor: BORDERS.color,
-    borderRadius: BORDERS.radius.md,
-    padding: SPACING.md,
-    marginBottom: SPACING.md,
-    ...SHADOWS.small,
+    width: '100%',
+    marginBottom: SPACING.xs,
   },
   feedCardHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 4,
   },
   feedCardTitle: {
     fontFamily: TYPOGRAPHY.fontFamily.bold,
-    fontSize: TYPOGRAPHY.size.md,
-    fontWeight: '800',
+    fontSize: TYPOGRAPHY.size.sm + 2,
+    fontWeight: '900',
     color: COLORS.textPrimary,
   },
   feedMatchBadge: {
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1,
+    backgroundColor: '#FFE57F',
+    borderWidth: 1.5,
     borderColor: BORDERS.color,
-    borderRadius: 6,
+    borderRadius: BORDERS.radius.pill,
     paddingVertical: 2,
     paddingHorizontal: 6,
   },
   feedMatchText: {
+    fontFamily: TYPOGRAPHY.fontFamily.bold,
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '900',
     color: COLORS.textPrimary,
   },
   feedCardDesc: {
     fontFamily: TYPOGRAPHY.fontFamily.regular,
-    fontSize: TYPOGRAPHY.size.xs + 1,
+    fontSize: 12,
     color: COLORS.textSecondary,
-    marginBottom: SPACING.sm,
     lineHeight: 16,
+    marginBottom: 8,
   },
   feedCardFooter: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    borderTopColor: '#F3F4F6',
+    paddingTop: 6,
   },
   feedCardSpots: {
-    fontFamily: TYPOGRAPHY.fontFamily.bold,
+    fontFamily: TYPOGRAPHY.fontFamily.regular,
     fontSize: 11,
     color: COLORS.textSecondary,
   },
@@ -698,28 +798,31 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary,
     borderWidth: 1.5,
     borderColor: BORDERS.color,
-    borderRadius: 6,
+    borderRadius: BORDERS.radius.pill,
     paddingVertical: 3,
     paddingHorizontal: 8,
+    ...SHADOWS.small,
   },
   feedActionText: {
     fontFamily: TYPOGRAPHY.fontFamily.bold,
-    fontSize: 11,
-    fontWeight: '800',
+    fontSize: 10,
+    fontWeight: '900',
     color: COLORS.textPrimary,
   },
   bushDecoration: {
+    flexDirection: 'row',
+    height: 36,
     width: '100%',
-    height: 44,
     position: 'relative',
-    marginTop: SPACING.md,
+    marginTop: SPACING.xs,
+    overflow: 'hidden',
   },
   bushCircle: {
-    borderRadius: 30,
-    backgroundColor: '#27AE60',
-    borderWidth: 2,
-    borderColor: '#121212',
     position: 'absolute',
-    bottom: 0,
+    bottom: -15,
+    backgroundColor: '#78B884',
+    borderWidth: BORDERS.width,
+    borderColor: BORDERS.color,
+    borderRadius: 999,
   },
 });

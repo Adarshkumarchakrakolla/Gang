@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   Dimensions,
   FlatList,
   Animated,
@@ -16,6 +15,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/theme';
 import { RetroLogo } from '../../components/RetroLogo';
 import { RetroButton } from '../../components/RetroButton';
+import { AnimatedPressable } from '../../components/animated/AnimatedPressable';
+import { triggerHaptic } from '../../lib/haptics';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -152,6 +153,7 @@ export default function WelcomeScreen() {
     const scrollOffset = event.nativeEvent.contentOffset.x;
     const index = Math.round(scrollOffset / SCREEN_WIDTH);
     if (index !== activeIndex && index >= 0 && index < carouselData.length) {
+      triggerHaptic('selection');
       setActiveIndex(index);
     }
   };
@@ -211,9 +213,9 @@ export default function WelcomeScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header with SKIP button */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={handleSkip} style={styles.skipButton}>
+        <AnimatedPressable onPress={handleSkip} style={styles.skipButton} hapticFeedback="light">
           <Text style={styles.skipText}>SKIP</Text>
-        </TouchableOpacity>
+        </AnimatedPressable>
       </View>
 
       {/* Retro Logo */}

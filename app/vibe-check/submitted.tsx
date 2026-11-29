@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
   Switch,
+  Animated,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,6 +13,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/theme';
 import { RetroLogo } from '../../components/RetroLogo';
 import { RetroButton } from '../../components/RetroButton';
+import { AnimatedPressable } from '../../components/animated/AnimatedPressable';
+import { AnimatedFadeIn } from '../../components/animated/AnimatedFadeIn';
+import { triggerHaptic } from '../../lib/haptics';
+import { MOTION, getIsReducedMotion } from '../../lib/motion';
 
 export default function VibeCheckSubmittedScreen() {
   const router = useRouter();
@@ -26,6 +30,22 @@ export default function VibeCheckSubmittedScreen() {
   const isRuleLocked = params.ruleLocked === 'true';
   const [notifyMe, setNotifyMe] = useState(true);
 
+  // Celebratory bounce animation
+  const [checkScaleAnim] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    triggerHaptic('success');
+    if (getIsReducedMotion()) {
+      checkScaleAnim.setValue(1);
+      return;
+    }
+
+    Animated.spring(checkScaleAnim, {
+      toValue: 1,
+      ...MOTION.spring.bouncy,
+    }).start();
+  }, [checkScaleAnim]);
+
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView
@@ -33,53 +53,63 @@ export default function VibeCheckSubmittedScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Top Header */}
-        <View style={styles.topHeader}>
-          <TouchableOpacity
-            onPress={() => router.replace('/(tabs)')}
-            style={styles.backButton}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          >
-            <Ionicons name="arrow-back" size={26} color={COLORS.textPrimary} />
-          </TouchableOpacity>
-          <RetroLogo size="small" showSubtitle={true} />
-          <View style={styles.headerRightSpacer} />
-        </View>
+        <AnimatedFadeIn delay={0}>
+          <View style={styles.topHeader}>
+            <AnimatedPressable
+              onPress={() => router.replace('/(tabs)')}
+              style={styles.backButton}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              hapticFeedback="light"
+            >
+              <Ionicons name="arrow-back" size={26} color={COLORS.textPrimary} />
+            </AnimatedPressable>
+            <RetroLogo size="small" showSubtitle={true} />
+            <View style={styles.headerRightSpacer} />
+          </View>
+        </AnimatedFadeIn>
 
         {/* Clipboard Illustration & Title Banner */}
-        <View style={styles.illustrationCard}>
-          <View style={styles.clipboardArtBox}>
-            <View style={styles.clipboardPaper}>
-              <View style={styles.clipTop} />
-              <View style={styles.paperRow}>
-                <Ionicons name="checkbox" size={16} color="#10B981" />
-                <View style={styles.paperLine} />
+        <AnimatedFadeIn delay={60}>
+          <View style={styles.illustrationCard}>
+            <View style={styles.clipboardArtBox}>
+              <View style={styles.clipboardPaper}>
+                <View style={styles.clipTop} />
+                <View style={styles.paperRow}>
+                  <Ionicons name="checkbox" size={16} color="#10B981" />
+                  <View style={styles.paperLine} />
+                </View>
+                <View style={styles.paperRow}>
+                  <Ionicons name="checkbox" size={16} color="#10B981" />
+                  <View style={styles.paperLine} />
+                </View>
+                <View style={styles.paperRow}>
+                  <Ionicons name="checkbox" size={16} color="#10B981" />
+                  <View style={styles.paperLine} />
+                </View>
               </View>
-              <View style={styles.paperRow}>
-                <Ionicons name="checkbox" size={16} color="#10B981" />
-                <View style={styles.paperLine} />
-              </View>
-              <View style={styles.paperRow}>
-                <Ionicons name="checkbox" size={16} color="#10B981" />
-                <View style={styles.paperLine} />
-              </View>
+              <Animated.View
+                style={[
+                  styles.greenCheckBadge,
+                  { transform: [{ scale: checkScaleAnim }] },
+                ]}
+              >
+                <Ionicons name="checkmark" size={20} color="#FFFFFF" />
+              </Animated.View>
             </View>
-            <View style={styles.greenCheckBadge}>
-              <Ionicons name="checkmark" size={20} color="#FFFFFF" />
-            </View>
-          </View>
 
-          <View style={styles.bannerTextCol}>
-            <View style={styles.submittedTitleRow}>
-              <Text style={styles.submittedTitle}>Vibe Check{'\n'}Submitted!</Text>
-              <Text style={styles.partyPopper}>🎉</Text>
+            <View style={styles.bannerTextCol}>
+              <View style={styles.submittedTitleRow}>
+                <Text style={styles.submittedTitle}>Vibe Check{'\n'}Submitted!</Text>
+                <Text style={styles.partyPopper}>🎉</Text>
+              </View>
+              <Text style={styles.submittedSub}>Your answers for</Text>
+              <View style={styles.gangNamePill}>
+                <Text style={styles.gangNameText}>{gangName}</Text>
+              </View>
+              <Text style={styles.submittedEnd}>have been sent for review by the gang.</Text>
             </View>
-            <Text style={styles.submittedSub}>Your answers for</Text>
-            <View style={styles.gangNamePill}>
-              <Text style={styles.gangNameText}>{gangName}</Text>
-            </View>
-            <Text style={styles.submittedEnd}>have been sent for review by the gang.</Text>
           </View>
-        </View>
+        </AnimatedFadeIn>
 
         {/* Screen 14: Rule 2 Blue Alert Banner (if locked or active application) */}
         {isRuleLocked && (

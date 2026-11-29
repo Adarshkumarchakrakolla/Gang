@@ -4,15 +4,19 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
   TextInput,
+  TouchableOpacity,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/theme';
 import { RetroLogo } from '../../components/RetroLogo';
+import { AnimatedPressable } from '../../components/animated/AnimatedPressable';
+import { AnimatedCard } from '../../components/animated/AnimatedCard';
+import { AnimatedFadeIn } from '../../components/animated/AnimatedFadeIn';
 import { useGangStore } from '../../store/gangStore';
+import { triggerHaptic } from '../../lib/haptics';
 
 const FILTER_PILLS = [
   { id: 'for_you', label: 'For You', icon: '✦' },
@@ -56,45 +60,52 @@ export default function DiscoverScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Top Header with Back Arrow & Logo */}
-        <View style={styles.topHeader}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          >
-            <Ionicons name="arrow-back" size={26} color={COLORS.textPrimary} />
-          </TouchableOpacity>
-          <RetroLogo size="small" showSubtitle={true} />
-          <View style={styles.headerRightSpacer} />
-        </View>
+        <AnimatedFadeIn delay={0}>
+          <View style={styles.topHeader}>
+            <AnimatedPressable
+              onPress={() => router.back()}
+              style={styles.backButton}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              hapticFeedback="light"
+            >
+              <Ionicons name="arrow-back" size={26} color={COLORS.textPrimary} />
+            </AnimatedPressable>
+            <RetroLogo size="small" showSubtitle={true} />
+            <View style={styles.headerRightSpacer} />
+          </View>
+        </AnimatedFadeIn>
 
         {/* Title & Subtitle */}
-        <Text style={styles.title}>Discover Gangs</Text>
-        <Text style={styles.subtitle}>
-          Find small, like-minded gangs on campus.
-        </Text>
+        <AnimatedFadeIn delay={40}>
+          <Text style={styles.title}>Discover Gangs</Text>
+          <Text style={styles.subtitle}>
+            Find small, like-minded gangs on campus.
+          </Text>
+        </AnimatedFadeIn>
 
         {/* Search Bar */}
-        <View style={styles.searchBarWrapper}>
-          <Ionicons
-            name="search"
-            size={22}
-            color={COLORS.textPrimary}
-            style={styles.searchIcon}
-          />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search gangs (e.g., Gaming, Movies...)"
-            placeholderTextColor={COLORS.textMuted}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-          {searchQuery ? (
-            <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <Ionicons name="close-circle" size={18} color={COLORS.textMuted} />
-            </TouchableOpacity>
-          ) : null}
-        </View>
+        <AnimatedFadeIn delay={80}>
+          <View style={styles.searchBarWrapper}>
+            <Ionicons
+              name="search"
+              size={22}
+              color={COLORS.textPrimary}
+              style={styles.searchIcon}
+            />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search gangs (e.g., Gaming, Movies...)"
+              placeholderTextColor={COLORS.textMuted}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+            {searchQuery ? (
+              <AnimatedPressable onPress={() => setSearchQuery('')} hapticFeedback="light">
+                <Ionicons name="close-circle" size={18} color={COLORS.textMuted} />
+              </AnimatedPressable>
+            ) : null}
+          </View>
+        </AnimatedFadeIn>
 
         {/* Filter Pills Row */}
         <ScrollView
@@ -106,34 +117,40 @@ export default function DiscoverScreen() {
           {FILTER_PILLS.map((pill) => {
             const isActive = activeFilter === pill.id;
             return (
-              <TouchableOpacity
+              <AnimatedPressable
                 key={pill.id}
                 style={[styles.filterPill, isActive && styles.filterPillActive]}
-                onPress={() => setActiveFilter(pill.id)}
-                activeOpacity={0.7}
+                onPress={() => {
+                  triggerHaptic('selection');
+                  setActiveFilter(pill.id);
+                }}
+                hapticFeedback={false}
               >
                 <Text style={styles.pillIcon}>{pill.icon}</Text>
                 <Text style={[styles.pillText, isActive && styles.pillTextActive]}>
                   {pill.label}
                 </Text>
-              </TouchableOpacity>
+              </AnimatedPressable>
             );
           })}
         </ScrollView>
 
         {/* Section Header: Recommended for You */}
-        <View style={styles.sectionHeaderBadge}>
-          <Text style={styles.sectionHeaderIcon}>🎯</Text>
-          <Text style={styles.sectionHeaderText}>Recommended for You</Text>
-        </View>
+        <AnimatedFadeIn delay={120}>
+          <View style={styles.sectionHeaderBadge}>
+            <Text style={styles.sectionHeaderIcon}>🎯</Text>
+            <Text style={styles.sectionHeaderText}>Recommended for You</Text>
+          </View>
+        </AnimatedFadeIn>
 
-        {/* Gang Cards List */}
+        {/* Gang Cards List with Staggered AnimatedCard */}
         <View style={styles.gangsList}>
-          {filteredGangs.map((gang) => {
+          {filteredGangs.map((gang, index) => {
             const artIcon = getGangIcon(gang.name, gang.interests);
             return (
-              <TouchableOpacity
+              <AnimatedCard
                 key={gang.id}
+                delay={index * 40}
                 style={styles.gangCard}
                 onPress={() =>
                   router.push({
@@ -141,7 +158,6 @@ export default function DiscoverScreen() {
                     params: { id: gang.id },
                   })
                 }
-                activeOpacity={0.85}
               >
                 {/* Left Illustration Box */}
                 <View style={styles.cardArtBox}>
@@ -192,7 +208,7 @@ export default function DiscoverScreen() {
                     </TouchableOpacity>
                   </View>
                 </View>
-              </TouchableOpacity>
+              </AnimatedCard>
             );
           })}
         </View>

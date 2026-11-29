@@ -1,7 +1,9 @@
-import React from 'react';
-import { Pressable, Text, StyleSheet } from 'react-native';
+import React, { useState, useRef, useEffect } from 'react';
+import { Pressable, Text, StyleSheet, Animated } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../constants/theme';
+import { MOTION, getIsReducedMotion } from '../lib/motion';
+import { triggerHaptic } from '../lib/haptics';
 
 interface InterestChipProps {
   label: string;
@@ -18,39 +20,85 @@ export const InterestChip: React.FC<InterestChipProps> = ({
   selected,
   onToggle,
 }) => {
+  const [scaleAnim] = useState(() => new Animated.Value(1));
+  const isInitialMount = useRef(true);
+
+  useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
+
+    if (selected && !getIsReducedMotion()) {
+      triggerHaptic('selection');
+      Animated.sequence([
+        Animated.spring(scaleAnim, {
+          toValue: 1.06,
+          ...MOTION.spring.snappy,
+        }),
+        Animated.spring(scaleAnim, {
+          toValue: 1,
+          ...MOTION.spring.tactile,
+        }),
+      ]).start();
+    }
+  }, [selected, scaleAnim]);
+
+  const handlePressIn = () => {
+    if (!getIsReducedMotion()) {
+      Animated.spring(scaleAnim, {
+        toValue: MOTION.scale.pressed,
+        ...MOTION.spring.snappy,
+      }).start();
+    }
+  };
+
+  const handlePressOut = () => {
+    if (!getIsReducedMotion()) {
+      Animated.spring(scaleAnim, {
+        toValue: 1,
+        ...MOTION.spring.tactile,
+      }).start();
+    }
+  };
+
   return (
     <Pressable
       onPress={onToggle}
-      style={({ pressed }) => [
-        styles.chip,
-        selected && styles.chipSelected,
-        {
-          transform: pressed ? [{ translateX: 1 }, { translateY: 1 }] : [],
-          shadowOffset: pressed ? { width: 1, height: 1 } : { width: 2, height: 2 },
-        },
-      ]}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
     >
-      {emoji ? (
-        <Text style={styles.emoji}>{emoji}</Text>
-      ) : iconName ? (
-        <Ionicons
-          name={iconName}
-          size={16}
-          color={COLORS.textPrimary}
-          style={styles.icon}
-        />
-      ) : null}
+      <Animated.View
+        style={[
+          styles.chip,
+          selected && styles.chipSelected,
+          {
+            transform: [{ scale: scaleAnim }],
+          },
+        ]}
+      >
+        {emoji ? (
+          <Text style={styles.emoji}>{emoji}</Text>
+        ) : iconName ? (
+          <Ionicons
+            name={iconName}
+            size={16}
+            color={COLORS.textPrimary}
+            style={styles.icon}
+          />
+        ) : null}
 
-      <Text style={[styles.label, selected && styles.labelSelected]}>{label}</Text>
+        <Text style={[styles.label, selected && styles.labelSelected]}>{label}</Text>
 
-      {selected && (
-        <Ionicons
-          name="checkmark"
-          size={16}
-          color={COLORS.textPrimary}
-          style={styles.checkIcon}
-        />
-      )}
+        {selected && (
+          <Ionicons
+            name="checkmark"
+            size={16}
+            color={COLORS.textPrimary}
+            style={styles.checkIcon}
+          />
+        )}
+      </Animated.View>
     </Pressable>
   );
 };
@@ -70,7 +118,8 @@ const styles = StyleSheet.create({
     ...SHADOWS.small,
   },
   chipSelected: {
-    backgroundColor: COLORS.primary, // #FFCC00
+    backgroundColor: COLORS.primary, // #FBBF24
+    borderColor: BORDERS.color,
   },
   emoji: {
     fontSize: 16,

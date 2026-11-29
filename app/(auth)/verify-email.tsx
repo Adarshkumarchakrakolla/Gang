@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
@@ -15,6 +14,8 @@ import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/t
 import { RetroLogo } from '../../components/RetroLogo';
 import { RetroButton } from '../../components/RetroButton';
 import { RetroInput } from '../../components/RetroInput';
+import { AnimatedPressable } from '../../components/animated/AnimatedPressable';
+import { AnimatedFadeIn } from '../../components/animated/AnimatedFadeIn';
 import { CampusIllustration } from '../../components/CampusIllustration';
 import { useAuthStore, validateRguktnEmail } from '../../store/authStore';
 
@@ -62,101 +63,114 @@ export default function VerifyEmailScreen() {
           showsVerticalScrollIndicator={false}
         >
           {/* Top Bar with Back Arrow */}
-          <View style={styles.topBar}>
-            <TouchableOpacity
-              onPress={() => router.back()}
-              style={styles.backButton}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            >
-              <Ionicons name="arrow-back" size={26} color={COLORS.textPrimary} />
-            </TouchableOpacity>
-          </View>
+          <AnimatedFadeIn delay={0}>
+            <View style={styles.topBar}>
+              <AnimatedPressable
+                onPress={() => router.back()}
+                style={styles.backButton}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                hapticFeedback="light"
+              >
+                <Ionicons name="arrow-back" size={26} color={COLORS.textPrimary} />
+              </AnimatedPressable>
+            </View>
+          </AnimatedFadeIn>
 
           {/* Retro Logo */}
-          <View style={styles.logoWrapper}>
-            <RetroLogo size="medium" showSubtitle={true} />
-          </View>
+          <AnimatedFadeIn delay={40}>
+            <View style={styles.logoWrapper}>
+              <RetroLogo size="medium" showSubtitle={true} />
+            </View>
+          </AnimatedFadeIn>
 
           {/* Heading */}
-          <Text style={styles.title}>University Verification</Text>
-          <Text style={styles.subtitle}>
-            Use your university email to create your GANG account.
-          </Text>
+          <AnimatedFadeIn delay={80}>
+            <Text style={styles.title}>University Verification</Text>
+            <Text style={styles.subtitle}>
+              Use your university email to create your GANG account.
+            </Text>
+          </AnimatedFadeIn>
 
           {/* Email Input Field */}
-          <View style={styles.inputContainer}>
-            <RetroInput
-              value={email}
-              onChangeText={(text) => {
-                setEmail(text);
-                if (localError) setLocalError(null);
-              }}
-              placeholder="yourname@rguktn.ac.in"
-              autoCapitalize="none"
-              keyboardType="email-address"
-              autoCorrect={false}
-              leftIcon={
-                <Ionicons name="mail-outline" size={22} color={COLORS.textPrimary} />
-              }
-              error={localError || storeError || undefined}
-            />
-          </View>
+          <AnimatedFadeIn delay={120} style={{ width: '100%' }}>
+            <View style={styles.inputContainer}>
+              <RetroInput
+                value={email}
+                onChangeText={(text) => {
+                  setEmail(text);
+                  if (localError) setLocalError(null);
+                }}
+                placeholder="yourname@rguktn.ac.in"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                autoCorrect={false}
+                leftIcon={
+                  <Ionicons name="mail-outline" size={22} color={COLORS.textPrimary} />
+                }
+                error={localError || storeError || undefined}
+              />
+            </View>
+          </AnimatedFadeIn>
 
           {/* Submit Button */}
-          <RetroButton
-            title="SEND OTP →"
-            onPress={handleVerify}
-            loading={isLoading}
-            style={styles.submitButton}
-          />
+          <AnimatedFadeIn delay={160} style={{ width: '100%' }}>
+            <RetroButton
+              title="SEND OTP →"
+              onPress={handleVerify}
+              loading={isLoading}
+              style={styles.submitButton}
+            />
+          </AnimatedFadeIn>
 
           {/* "Why University Email?" Section */}
-          <View style={styles.whySection}>
-            <View style={styles.whyHeaderRow}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.whyHeaderText}>Why University Email?</Text>
-              <View style={styles.dividerLine} />
-            </View>
+          <AnimatedFadeIn delay={200} style={{ width: '100%' }}>
+            <View style={styles.whySection}>
+              <View style={styles.whyHeaderRow}>
+                <View style={styles.dividerLine} />
+                <Text style={styles.whyHeaderText}>Why University Email?</Text>
+                <View style={styles.dividerLine} />
+              </View>
 
-            {/* Feature 1: Campus Exclusive */}
-            <View style={styles.featureRow}>
-              <View style={[styles.iconBox, { backgroundColor: '#E8F8F5' }]}>
-                <Ionicons name="shield-checkmark" size={22} color="#27AE60" />
+              {/* Feature 1: Campus Exclusive */}
+              <View style={styles.featureRow}>
+                <View style={[styles.iconBox, { backgroundColor: '#E8F8F5' }]}>
+                  <Ionicons name="shield-checkmark" size={22} color="#27AE60" />
+                </View>
+                <View style={styles.featureTextWrapper}>
+                  <Text style={styles.featureTitle}>Campus Exclusive</Text>
+                  <Text style={styles.featureDescription}>
+                    Only students from your university.
+                  </Text>
+                </View>
               </View>
-              <View style={styles.featureTextWrapper}>
-                <Text style={styles.featureTitle}>Campus Exclusive</Text>
-                <Text style={styles.featureDescription}>
-                  Only students from your university.
-                </Text>
-              </View>
-            </View>
 
-            {/* Feature 2: Safer Community */}
-            <View style={styles.featureRow}>
-              <View style={[styles.iconBox, { backgroundColor: '#FEF9E7' }]}>
-                <Ionicons name="people" size={22} color="#F39C12" />
+              {/* Feature 2: Safer Community */}
+              <View style={styles.featureRow}>
+                <View style={[styles.iconBox, { backgroundColor: '#FEF9E7' }]}>
+                  <Ionicons name="people" size={22} color="#F39C12" />
+                </View>
+                <View style={styles.featureTextWrapper}>
+                  <Text style={styles.featureTitle}>Safer Community</Text>
+                  <Text style={styles.featureDescription}>
+                    A verified and trusted student space.
+                  </Text>
+                </View>
               </View>
-              <View style={styles.featureTextWrapper}>
-                <Text style={styles.featureTitle}>Safer Community</Text>
-                <Text style={styles.featureDescription}>
-                  A verified and trusted student space.
-                </Text>
-              </View>
-            </View>
 
-            {/* Feature 3: Your Privacy */}
-            <View style={styles.featureRow}>
-              <View style={[styles.iconBox, { backgroundColor: '#F4ECF7' }]}>
-                <Ionicons name="lock-closed" size={22} color="#8E44AD" />
-              </View>
-              <View style={styles.featureTextWrapper}>
-                <Text style={styles.featureTitle}>Your Privacy</Text>
-                <Text style={styles.featureDescription}>
-                  No roll number or personal details shared.
-                </Text>
+              {/* Feature 3: Your Privacy */}
+              <View style={styles.featureRow}>
+                <View style={[styles.iconBox, { backgroundColor: '#F4ECF7' }]}>
+                  <Ionicons name="lock-closed" size={22} color="#8E44AD" />
+                </View>
+                <View style={styles.featureTextWrapper}>
+                  <Text style={styles.featureTitle}>Your Privacy</Text>
+                  <Text style={styles.featureDescription}>
+                    No roll number or personal details shared.
+                  </Text>
+                </View>
               </View>
             </View>
-          </View>
+          </AnimatedFadeIn>
 
           {/* Campus Building Pixel Art at Bottom */}
           <CampusIllustration />

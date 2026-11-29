@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
   TextInput,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -13,10 +12,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/theme';
 import { RetroLogo } from '../../components/RetroLogo';
 import { RetroButton } from '../../components/RetroButton';
+import { AnimatedPressable } from '../../components/animated/AnimatedPressable';
+import { AnimatedCard } from '../../components/animated/AnimatedCard';
+import { AnimatedProgressBar } from '../../components/animated/AnimatedProgressBar';
+import { AnimatedFadeIn } from '../../components/animated/AnimatedFadeIn';
 import { useAuthStore } from '../../store/authStore';
 import { useGangStore } from '../../store/gangStore';
 import { useApplicationStore } from '../../store/applicationStore';
 import { DEFAULT_VIBE_QUESTIONS } from '../../types/questionnaire';
+import { triggerHaptic } from '../../lib/haptics';
 
 export default function VibeCheckFormScreen() {
   const router = useRouter();
@@ -35,14 +39,30 @@ export default function VibeCheckFormScreen() {
   const interests = selectedGang?.interests || ['Chat', 'Movies', 'Life'];
 
   const [localError, setLocalError] = useState<string | null>(null);
+  const [focusedQuestionId, setFocusedQuestionId] = useState<string | null>(null);
+
+  // Calculate live progress (number of answered questions out of 10)
+  const answeredCount = DEFAULT_VIBE_QUESTIONS.filter((q) => {
+    const val = currentAnswers[q.id];
+    return typeof val === 'string' && val.trim().length > 0;
+  }).length;
+  const progressRatio = answeredCount / 10;
 
   const handleSubmit = async () => {
     setLocalError(null);
     const userId = user?.id || 'guest-user-id';
 
+    // Validation: check if all 10 questions are answered
+    if (answeredCount < 10) {
+      triggerHaptic('warning');
+      setLocalError(`Please answer all 10 questions before submitting (${answeredCount}/10 completed).`);
+      return;
+    }
+
     // Verify Rule 1 & Rule 2: Cannot apply if user already has an active gang or application
     const ruleCheck = await checkOneGangRule(userId);
     if (!ruleCheck.canApply) {
+      triggerHaptic('error');
       router.push({
         pathname: '/vibe-check/submitted',
         params: { ruleLocked: 'true', gangName },
@@ -52,13 +72,21 @@ export default function VibeCheckFormScreen() {
 
     const res = await submitVibeCheck(gangId, userId);
     if (res.success) {
+      triggerHaptic('success');
       router.push({
         pathname: '/vibe-check/submitted',
         params: { gangName },
       });
     } else {
+      triggerHaptic('error');
       setLocalError(res.error || 'Failed to submit vibe check.');
     }
+  };
+
+  const handleSelectMcq = (questionId: string, option: string) => {
+    triggerHaptic('selection');
+    setAnswer(questionId, option);
+    if (localError) setLocalError(null);
   };
 
   return (
@@ -68,93 +96,118 @@ export default function VibeCheckFormScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Top Header */}
-        <View style={styles.topHeader}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          >
-            <Ionicons name="arrow-back" size={26} color={COLORS.textPrimary} />
-          </TouchableOpacity>
-          <RetroLogo size="small" showSubtitle={true} />
-          <View style={styles.headerRightSpacer} />
-        </View>
+        <AnimatedFadeIn delay={0}>
+          <View style={styles.topHeader}>
+            <AnimatedPressable
+              onPress={() => router.back()}
+              style={styles.backButton}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              hapticFeedback="light"
+            >
+              <Ionicons name="arrow-back" size={26} color={COLORS.textPrimary} />
+            </AnimatedPressable>
+            <RetroLogo size="small" showSubtitle={true} />
+            <View style={styles.headerRightSpacer} />
+          </View>
+        </AnimatedFadeIn>
 
         {/* Title & Subtitle */}
-        <View style={styles.headerTitleRow}>
-          <Text style={styles.title}>Vibe Check</Text>
-        </View>
-        <Text style={styles.subtitle}>
-          Answer a quick set of questions so the gang can find the right vibe with you.
-        </Text>
+        <AnimatedFadeIn delay={40}>
+          <View style={styles.headerTitleRow}>
+            <Text style={styles.title}>Vibe Check</Text>
+          </View>
+          <Text style={styles.subtitle}>
+            Answer a quick set of questions so the gang can find the right vibe with you.
+          </Text>
+        </AnimatedFadeIn>
 
         {/* Gang Summary Banner */}
-        <View style={styles.summaryBanner}>
-          <View style={styles.bannerArtBox}>
-            <Text style={{ fontSize: 28 }}>🌅</Text>
-          </View>
-          <View style={styles.bannerTextCol}>
-            <Text style={styles.bannerTitle}>Joining: {gangName}</Text>
-            <View style={styles.tagsRow}>
-              {interests.map((tag, idx) => (
-                <View key={idx} style={styles.bannerTagPill}>
-                  <Text style={styles.bannerTagText}>
-                    {tag.includes('Chat') ? '💬' : tag.includes('Movie') ? '🎬' : '🌙'} {tag}
-                  </Text>
-                </View>
-              ))}
+        <AnimatedFadeIn delay={80}>
+          <View style={styles.summaryBanner}>
+            <View style={styles.bannerArtBox}>
+              <Text style={{ fontSize: 28 }}>🌅</Text>
+            </View>
+            <View style={styles.bannerTextCol}>
+              <Text style={styles.bannerTitle}>Joining: {gangName}</Text>
+              <View style={styles.tagsRow}>
+                {interests.map((tag, idx) => (
+                  <View key={idx} style={styles.bannerTagPill}>
+                    <Text style={styles.bannerTagText}>
+                      {tag.includes('Chat') ? '💬' : tag.includes('Movie') ? '🎬' : '🌙'} {tag}
+                    </Text>
+                  </View>
+                ))}
+              </View>
             </View>
           </View>
-        </View>
+        </AnimatedFadeIn>
+
+        {/* Interactive Live Progress Tracker */}
+        <AnimatedFadeIn delay={120}>
+          <View style={styles.progressCard}>
+            <View style={styles.progressHeaderRow}>
+              <Text style={styles.progressLabel}>Questionnaire Progress</Text>
+              <View style={styles.progressBadge}>
+                <Text style={styles.progressBadgeText}>{answeredCount} of 10 Answered</Text>
+              </View>
+            </View>
+            <AnimatedProgressBar
+              progress={progressRatio}
+              height={12}
+              trackColor="#F3F4F6"
+              fillColor={answeredCount === 10 ? COLORS.green : COLORS.primary}
+            />
+          </View>
+        </AnimatedFadeIn>
 
         {/* Distribution Summary Box */}
-        <View style={styles.statsSummaryBox}>
-          <View style={styles.statCol}>
-            <Text style={styles.statIcon}>📋</Text>
-            <Text style={styles.statNum}>10 Questions</Text>
+        <AnimatedFadeIn delay={150}>
+          <View style={styles.statsSummaryBox}>
+            <View style={styles.statCol}>
+              <Text style={styles.statIcon}>📋</Text>
+              <Text style={styles.statNum}>10 Questions</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statCol}>
+              <Text style={styles.statIcon}>🔘</Text>
+              <Text style={styles.statNum}>4 MCQs</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statCol}>
+              <Text style={styles.statIcon}>✏️</Text>
+              <Text style={styles.statNum}>3 Short</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statCol}>
+              <Text style={styles.statIcon}>📝</Text>
+              <Text style={styles.statNum}>3 Long</Text>
+            </View>
           </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statCol}>
-            <Text style={styles.statIcon}>🔘</Text>
-            <Text style={styles.statNum}>4 MCQs</Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statCol}>
-            <Text style={styles.statIcon}>✏️</Text>
-            <Text style={styles.statNum}>3 Short Answer</Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statCol}>
-            <Text style={styles.statIcon}>📝</Text>
-            <Text style={styles.statNum}>3 Long Answer</Text>
-          </View>
-        </View>
+        </AnimatedFadeIn>
 
-        {/* Mode Switcher Link to Screen 12 (Stepper List View) */}
-        <TouchableOpacity
-          style={styles.switchModeBar}
-          onPress={() =>
-            router.push({
-              pathname: '/vibe-check/list',
-              params: { gangName },
-            })
-          }
-        >
-          <Ionicons name="list-outline" size={18} color={COLORS.textPrimary} style={{ marginRight: 6 }} />
-          <Text style={styles.switchModeText}>Open Stepper Questionnaire (1 / 10) →</Text>
-        </TouchableOpacity>
-
-        {/* Questions Cards */}
+        {/* Questions Cards with Interactive Animated Inputs */}
         {DEFAULT_VIBE_QUESTIONS.map((q, idx) => {
           const isMcq = q.question_type === 'MCQ';
           const isShort = q.question_type === 'SHORT';
           const answer = currentAnswers[q.id] || '';
+          const isAnswered = answer.trim().length > 0;
+          const isFocused = focusedQuestionId === q.id;
 
           return (
-            <View key={q.id} style={styles.questionCard}>
+            <AnimatedCard
+              key={q.id}
+              delay={idx * 30}
+              style={[
+                styles.questionCard,
+                isAnswered && styles.questionCardAnswered,
+              ]}
+              elevationLevel="small"
+            >
               <View style={styles.qBadgesRow}>
-                <View style={styles.qIndexPill}>
-                  <Text style={styles.qIndexText}>Q{idx + 1} / 10</Text>
+                <View style={[styles.qIndexPill, isAnswered && styles.qIndexPillDone]}>
+                  <Text style={styles.qIndexText}>
+                    {isAnswered ? '✓ ' : ''}Q{idx + 1} / 10
+                  </Text>
                 </View>
                 <View
                   style={[
@@ -174,17 +227,20 @@ export default function VibeCheckFormScreen() {
 
               <Text style={styles.qPrompt}>{q.prompt}</Text>
 
-              {/* MCQ Options */}
+              {/* MCQ Options with Animated Selection */}
               {isMcq && q.options && (
                 <View style={styles.mcqGrid}>
                   {q.options.map((opt, oIdx) => {
                     const isSelected = answer === opt;
                     return (
-                      <TouchableOpacity
+                      <AnimatedPressable
                         key={oIdx}
-                        style={[styles.radioItem, isSelected && styles.radioItemSelected]}
-                        onPress={() => setAnswer(q.id, opt)}
-                        activeOpacity={0.8}
+                        style={[
+                          styles.radioItem,
+                          isSelected && styles.radioItemSelected,
+                        ]}
+                        onPress={() => handleSelectMcq(q.id, opt)}
+                        hapticFeedback="selection"
                       >
                         <View style={[styles.radioCircle, isSelected && styles.radioCircleActive]}>
                           {isSelected && <View style={styles.radioDot} />}
@@ -192,22 +248,28 @@ export default function VibeCheckFormScreen() {
                         <Text style={[styles.radioLabel, isSelected && styles.radioLabelActive]}>
                           {opt}
                         </Text>
-                      </TouchableOpacity>
+                      </AnimatedPressable>
                     );
                   })}
                 </View>
               )}
 
-              {/* Short Answer */}
+              {/* Short Answer Input with Dynamic Focus Styling */}
               {isShort && (
                 <View style={styles.inputWrapper}>
                   <TextInput
-                    style={styles.textInputBox}
+                    style={[
+                      styles.textInputBox,
+                      isFocused && styles.inputFocused,
+                    ]}
                     placeholder="e.g., Chill, curious, and a good listener..."
                     placeholderTextColor={COLORS.textMuted}
                     value={answer}
+                    onFocus={() => setFocusedQuestionId(q.id)}
+                    onBlur={() => setFocusedQuestionId(null)}
                     onChangeText={(val) => {
                       if (val.length <= 50) setAnswer(q.id, val);
+                      if (localError) setLocalError(null);
                     }}
                     maxLength={50}
                   />
@@ -215,16 +277,23 @@ export default function VibeCheckFormScreen() {
                 </View>
               )}
 
-              {/* Long Answer */}
+              {/* Long Answer Input with Dynamic Focus Styling */}
               {!isMcq && !isShort && (
                 <View style={styles.inputWrapper}>
                   <TextInput
-                    style={[styles.textInputBox, styles.longInputBox]}
+                    style={[
+                      styles.textInputBox,
+                      styles.longInputBox,
+                      isFocused && styles.inputFocused,
+                    ]}
                     placeholder="Write your thoughts here..."
                     placeholderTextColor={COLORS.textMuted}
                     value={answer}
+                    onFocus={() => setFocusedQuestionId(q.id)}
+                    onBlur={() => setFocusedQuestionId(null)}
                     onChangeText={(val) => {
                       if (val.length <= 200) setAnswer(q.id, val);
+                      if (localError) setLocalError(null);
                     }}
                     multiline
                     numberOfLines={4}
@@ -233,25 +302,28 @@ export default function VibeCheckFormScreen() {
                   <Text style={styles.counterText}>{answer.length} / 200</Text>
                 </View>
               )}
-            </View>
+            </AnimatedCard>
           );
         })}
 
         {/* Error message */}
-        {localError && <Text style={styles.errorText}>{localError}</Text>}
+        {localError && (
+          <View style={styles.errorBox}>
+            <Ionicons name="alert-circle" size={18} color={COLORS.error} />
+            <Text style={styles.errorText}>{localError}</Text>
+          </View>
+        )}
 
-        {/* 3 Pagination dots */}
-        <View style={styles.dotsRow}>
-          <View style={[styles.dot, styles.dotActive]} />
-          <View style={styles.dot} />
-          <View style={styles.dot} />
-        </View>
-
-        {/* Main CTA */}
+        {/* Main CTA with Tactile Spring Button */}
         <RetroButton
-          title="Submit Vibe Check →"
+          title={
+            answeredCount === 10
+              ? 'Submit Vibe Check →'
+              : `Submit Vibe Check (${answeredCount}/10) →`
+          }
           onPress={handleSubmit}
           loading={isLoading}
+          variant={answeredCount === 10 ? 'primary' : 'surface'}
           style={styles.submitCta}
         />
 
@@ -360,6 +432,41 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.textPrimary,
   },
+  progressCard: {
+    backgroundColor: COLORS.surface,
+    borderWidth: BORDERS.width,
+    borderColor: BORDERS.color,
+    borderRadius: BORDERS.radius.md,
+    padding: SPACING.sm,
+    marginBottom: SPACING.md,
+    ...SHADOWS.small,
+  },
+  progressHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  progressLabel: {
+    fontFamily: TYPOGRAPHY.fontFamily.bold,
+    fontSize: 11,
+    fontWeight: '800',
+    color: COLORS.textPrimary,
+  },
+  progressBadge: {
+    backgroundColor: '#FFE57F',
+    borderWidth: 1,
+    borderColor: BORDERS.color,
+    borderRadius: 4,
+    paddingVertical: 1,
+    paddingHorizontal: 6,
+  },
+  progressBadgeText: {
+    fontFamily: TYPOGRAPHY.fontFamily.bold,
+    fontSize: 10,
+    fontWeight: '900',
+    color: COLORS.textPrimary,
+  },
   statsSummaryBox: {
     flexDirection: 'row',
     backgroundColor: COLORS.surface,
@@ -392,32 +499,11 @@ const styles = StyleSheet.create({
     height: 24,
     backgroundColor: '#E5E7EB',
   },
-  switchModeBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFF2C6',
-    borderWidth: 1.5,
-    borderColor: BORDERS.color,
-    borderRadius: 8,
-    paddingVertical: 8,
-    marginBottom: SPACING.md,
-    ...SHADOWS.small,
-  },
-  switchModeText: {
-    fontFamily: TYPOGRAPHY.fontFamily.bold,
-    fontSize: 11,
-    fontWeight: '800',
-    color: COLORS.textPrimary,
-  },
   questionCard: {
-    backgroundColor: COLORS.surface,
-    borderWidth: BORDERS.width,
-    borderColor: BORDERS.color,
-    borderRadius: BORDERS.radius.lg,
-    padding: SPACING.md,
     marginBottom: SPACING.md,
-    ...SHADOWS.retro,
+  },
+  questionCardAnswered: {
+    borderColor: '#10B981',
   },
   qBadgesRow: {
     flexDirection: 'row',
@@ -432,6 +518,10 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     paddingVertical: 2,
     paddingHorizontal: 8,
+  },
+  qIndexPillDone: {
+    backgroundColor: '#D1FAE5',
+    borderColor: '#10B981',
   },
   qIndexText: {
     fontFamily: TYPOGRAPHY.fontFamily.bold,
@@ -470,7 +560,7 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.sm,
   },
   mcqGrid: {
-    gap: 8,
+    gap: SPACING.xs + 2,
   },
   radioItem: {
     flexDirection: 'row',
@@ -478,36 +568,40 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFDF9',
     borderWidth: 1.5,
     borderColor: BORDERS.color,
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
+    borderRadius: BORDERS.radius.md,
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.md,
   },
   radioItemSelected: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: '#FFFBEA',
+    borderColor: COLORS.primary,
+    borderWidth: 2,
   },
   radioCircle: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 1.5,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
     borderColor: BORDERS.color,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 8,
+    marginRight: SPACING.sm,
+    backgroundColor: COLORS.surface,
   },
   radioCircleActive: {
-    borderColor: COLORS.textPrimary,
+    borderColor: COLORS.primary,
   },
   radioDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: COLORS.textPrimary,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: COLORS.primary,
   },
   radioLabel: {
     fontFamily: TYPOGRAPHY.fontFamily.regular,
-    fontSize: 12,
+    fontSize: TYPOGRAPHY.size.xs + 2,
     color: COLORS.textPrimary,
+    flex: 1,
   },
   radioLabelActive: {
     fontFamily: TYPOGRAPHY.fontFamily.bold,
@@ -517,70 +611,69 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   textInputBox: {
-    backgroundColor: '#FFFDF9',
+    backgroundColor: COLORS.surface,
     borderWidth: 1.5,
     borderColor: BORDERS.color,
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    fontSize: 12,
+    borderRadius: BORDERS.radius.md,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.sm,
     fontFamily: TYPOGRAPHY.fontFamily.regular,
+    fontSize: TYPOGRAPHY.size.xs + 2,
     color: COLORS.textPrimary,
-    paddingRight: 50,
+  },
+  inputFocused: {
+    borderColor: COLORS.primary,
+    borderWidth: 2,
+    backgroundColor: '#FFFDF5',
   },
   longInputBox: {
-    minHeight: 74,
+    minHeight: 80,
     textAlignVertical: 'top',
-    paddingBottom: 22,
   },
   counterText: {
     position: 'absolute',
-    bottom: 6,
     right: 8,
-    fontSize: 10,
+    bottom: -18,
     fontFamily: TYPOGRAPHY.fontFamily.regular,
-    color: COLORS.textMuted,
+    fontSize: 10,
+    color: COLORS.textSecondary,
+  },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1.5,
+    borderColor: COLORS.error,
+    padding: SPACING.sm,
+    borderRadius: 8,
+    marginVertical: SPACING.sm,
+    gap: 8,
   },
   errorText: {
+    flex: 1,
     fontFamily: TYPOGRAPHY.fontFamily.bold,
-    fontSize: TYPOGRAPHY.size.xs,
+    fontSize: TYPOGRAPHY.size.xs + 1,
     color: COLORS.error,
-    textAlign: 'center',
-    marginVertical: SPACING.sm,
-  },
-  dotsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 6,
-    marginVertical: SPACING.md,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    borderColor: BORDERS.color,
-  },
-  dotActive: {
-    backgroundColor: COLORS.primary,
+    lineHeight: 16,
   },
   submitCta: {
     width: '100%',
-    marginBottom: SPACING.xl,
+    marginVertical: SPACING.md,
   },
   bushDecoration: {
+    flexDirection: 'row',
+    height: 36,
     width: '100%',
-    height: 44,
     position: 'relative',
-    marginTop: SPACING.sm,
+    marginTop: SPACING.xs,
+    overflow: 'hidden',
   },
   bushCircle: {
-    borderRadius: 30,
-    backgroundColor: '#27AE60',
-    borderWidth: 2,
-    borderColor: '#121212',
     position: 'absolute',
-    bottom: 0,
+    bottom: -15,
+    backgroundColor: '#78B884',
+    borderWidth: BORDERS.width,
+    borderColor: BORDERS.color,
+    borderRadius: 999,
   },
 });
