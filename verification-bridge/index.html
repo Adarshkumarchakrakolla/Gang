@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>GANG — Email Verification Bridge</title>
+  <style>
+    :root {
+      --bg: #FFF8F0;
+      --surface: #FFFFFF;
+      --primary: #FFCC00;
+      --text: #121212;
+      --text-muted: #666666;
+      --border: #121212;
+      --success: #27AE60;
+      --error: #E74C3C;
+      --info: #2980B9;
+      --warning: #E67E22;
+      --shadow: 4px 4px 0px #121212;
+      --shadow-sm: 2px 2px 0px #121212;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border: 3px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      padding: 28px 24px;
+      text-align: center;
+      position: relative;
+    }
+
+    /* Neo-brutalist header badge */
+    .brand-badge {
+      display: inline-block;
+      background: var(--primary);
+      border: 2px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 16px;
+      font-weight: 900;
+      font-size: 14px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 20px;
+    }
+
+    .title {
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: -0.5px;
+      margin-bottom: 10px;
+      color: var(--text);
+    }
+
+    .subtitle {
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--text-muted);
+      margin-bottom: 20px;
+    }
+
+    /* Status cards */
+    .status-card {
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+    }
+
+    .status-card.success {
+      background: #E8F8F5;
+      border-color: var(--success);
+    }
+
+    .status-card.error {
+      background: #FDEDEC;
+      border-color: var(--error);
+    }
+
+    .status-card.info {
+      background: #EBF5FB;
+      border-color: var(--info);
+    }
+
+    .status-card.warning {
+      background: #FEF9E7;
+      border-color: var(--warning);
+    }
+
+    .status-icon {
+      font-size: 28px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    .status-text h4 {
+      font-size: 15px;
+      font-weight: 800;
+      margin-bottom: 2px;
+    }
+
+    .status-card.success .status-text h4 { color: #1E8449; }
+    .status-card.error .status-text h4 { color: var(--error); }
+    .status-card.info .status-text h4 { color: #1B4F72; }
+    .status-card.warning .status-text h4 { color: #B7950B; }
+
+    .status-text p {
+      font-size: 13px;
+      color: var(--text);
+      line-height: 1.4;
+    }
+
+    /* Target badge display */
+    .target-badge {
+      display: flex;
+      align-items: center;
+      background: #F4F6F7;
+      border: 1.5px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 12px;
+      margin-bottom: 20px;
+      text-align: left;
+      gap: 8px;
+    }
+
+    .target-badge-label {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      flex-shrink: 0;
+    }
+
+    .target-badge-value {
+      font-family: monospace;
+      font-size: 12px;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+
+    /* Main CTA button */
+    .btn-open {
+      display: block;
+      width: 100%;
+      background: var(--primary);
+      color: var(--text);
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      padding: 16px;
+      border: 3px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+      margin-bottom: 16px;
+    }
+
+    .btn-open:hover, .btn-open:focus {
+      background: #FFE066;
+    }
+
+    .btn-open:active {
+      transform: translate(2px, 2px);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .btn-open.disabled {
+      background: #E0E0E0;
+      color: #888888;
+      cursor: not-allowed;
+      border-color: #999999;
+      box-shadow: none;
+    }
+
+    .help-note {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.4;
+      margin-bottom: 16px;
+    }
+
+    /* Settings section */
+    .settings-toggle {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 12px;
+      text-decoration: underline;
+      cursor: pointer;
+      margin-top: 4px;
+      padding: 6px;
+    }
+
+    .settings-panel {
+      display: none;
+      margin-top: 14px;
+      padding: 14px;
+      background: #F8F9FA;
+      border: 2px dashed var(--border);
+      border-radius: 8px;
+      text-align: left;
+    }
+
+    .settings-panel.open {
+      display: block;
+    }
+
+    .settings-panel label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+      color: var(--text);
+    }
+
+    .settings-panel input {
+      width: 100%;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-family: monospace;
+      border: 2px solid var(--border);
+      border-radius: 6px;
+      background: #FFFFFF;
+      margin-bottom: 10px;
+    }
+
+    .quick-preset-btns {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn-preset {
+      background: #EAECEE;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 4px 8px;
+      font-size: 11px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .btn-apply {
+      background: var(--text);
+      color: #FFFFFF;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      width: 100%;
+    }
+
+    .footer {
+      margin-top: 24px;
+      font-size: 11px;
+      color: var(--text-muted);
+      letter-spacing: 0.5px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <div class="brand-badge">✦ GANG ✦</div>
+
+    <h1 class="title" id="pageTitle">Email Verified!</h1>
+    <p class="subtitle" id="pageSubtitle">
+      Your university credentials have been verified by Supabase. Return to the GANG app to continue.
+    </p>
+
+    <!-- Dynamic Status Card -->
+    <div class="status-card success" id="statusCard">
+      <div class="status-icon" id="statusIcon">🎉</div>
+      <div class="status-text">
+        <h4 id="statusHeading">Institutional Check Complete</h4>
+        <p id="statusMessage">Tap the button below to open your active GANG session.</p>
+      </div>
+    </div>
+
+    <!-- Active Target Badge -->
+    <div class="target-badge" id="targetBadge">
+      <span class="target-badge-label">Destination:</span>
+      <span class="target-badge-value" id="targetBadgeValue">Validating destination...</span>
+    </div>
+
+    <!-- Primary Action Button -->
+    <a href="javascript:void(0)" class="btn-open" id="btnOpenGang" onclick="handleOpenGang()">
+      OPEN GANG →
+    </a>
+
+    <p class="help-note" id="helpNote">
+      Android Chrome will prompt you to open the link in <strong>Expo Go</strong> or <strong>GANG</strong>.
+    </p>
+
+    <!-- Fallback & Settings (Configurable for Expo Go or Standalone) -->
+    <button type="button" class="settings-toggle" id="toggleSettingsBtn" onclick="toggleSettings()">
+      ⚙ Configure Destination / Metro Host
+    </button>
+
+    <div class="settings-panel" id="settingsPanel">
+      <label for="customTargetInput">Deep Link Destination URL:</label>
+      <input type="text" id="customTargetInput" placeholder="exp://192.168.1.15:8081/--/auth/confirm" />
+
+      <div class="quick-preset-btns">
+        <button type="button" class="btn-preset" onclick="setPreset('standalone')">Standalone APK (gang://)</button>
+        <button type="button" class="btn-preset" onclick="setPreset('localhost')">Localhost (exp://localhost)</button>
+      </div>
+
+      <button type="button" class="btn-apply" onclick="applyCustomTarget()">Apply Destination</button>
+      <p style="font-size: 10px; color: var(--text-muted); margin-top: 8px; line-height: 1.3;">
+        In Expo Go, destination must use <code>exp://&lt;host&gt;:8081/--/auth/confirm</code>. External web URLs are rejected for security.
+      </p>
+    </div>
+
+    <div class="footer">
+      GANG — RGUKT Nuzvid Exclusive Campus Network
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      // 1. Strict Target Validator (Prevent Open Redirect & Arbitrary External URLs)
+      function isValidAppTarget(targetStr) {
+        if (!targetStr || typeof targetStr !== 'string') return false;
+        var trimmed = targetStr.trim();
+
+        // Standalone builds custom scheme
+        if (trimmed === 'gang://auth/confirm' || trimmed === 'gang:///auth/confirm') {
+          return true;
+        }
+
+        // Expo Go development scheme: exp:// or exps://
+        // Host: IP, localhost, or Expo direct tunnel (e.g. u.exp.direct)
+        // Path: must strictly end with /auth/confirm or /--/auth/confirm
+        var expRegex = /^exps?:\/\/[a-zA-Z0-9.-]+(?::\d+)?(?:\/--)?\/auth\/confirm$/;
+        return expRegex.test(trimmed);
+      }
+
+      // 2. Parse incoming parameters
+      // Note: searchParams.get('target') already performs exactly one decoding step.
+      // Do NOT call decodeURIComponent a second time to prevent double-decoding bugs.
+      var searchParams = new URLSearchParams(window.location.search);
+      var hash = window.location.hash ? window.location.hash.substring(1) : '';
+      var hashParams = new URLSearchParams(hash);
+
+      var errorCode = hashParams.get('error_code') || searchParams.get('error_code');
+      var errorDesc = hashParams.get('error_description') || searchParams.get('error_description') || hashParams.get('error') || searchParams.get('error');
+
+      var accessToken = hashParams.get('access_token');
+      var refreshToken = hashParams.get('refresh_token');
+      var pkceCode = searchParams.get('code');
+
+      // 3. Resolve and validate target
+      var rawTarget = searchParams.get('target');
+      var storedTarget = sessionStorage.getItem('gang_custom_target');
+
+      var targetToUse = null;
+      var targetError = null;
+
+      if (rawTarget) {
+        if (isValidAppTarget(rawTarget)) {
+          targetToUse = rawTarget.trim();
+        } else {
+          targetError = 'The provided app target is invalid or unapproved for security reasons.';
+        }
+      } else if (storedTarget && isValidAppTarget(storedTarget)) {
+        targetToUse = storedTarget.trim();
+      }
+
+      // 4. Update UI elements
+      var pageTitle = document.getElementById('pageTitle');
+      var pageSubtitle = document.getElementById('pageSubtitle');
+      var statusCard = document.getElementById('statusCard');
+      var statusIcon = document.getElementById('statusIcon');
+      var statusHeading = document.getElementById('statusHeading');
+      var statusMessage = document.getElementById('statusMessage');
+      var btnOpenGang = document.getElementById('btnOpenGang');
+      var targetBadgeValue = document.getElementById('targetBadgeValue');
+      var targetInput = document.getElementById('customTargetInput');
+
+      if (targetToUse) {
+        targetBadgeValue.innerText = targetToUse;
+        targetInput.value = targetToUse;
+      } else {
+        targetBadgeValue.innerText = 'No valid Expo Go target configured';
+        targetInput.value = '';
+      }
+
+      // Evaluate states
+      if (errorDesc) {
+        var cleanError = decodeURIComponent(errorDesc.replace(/\+/g, ' '));
+        var isExpired = errorCode === 'otp_expired' || cleanError.toLowerCase().indexOf('expired') !== -1;
+
+        pageTitle.innerText = isExpired ? 'Link Expired' : 'Verification Error';
+        pageSubtitle.innerText = 'The confirmation link could not be verified by Supabase.';
+        statusCard.className = 'status-card error';
+        statusIcon.innerText = '⚠️';
+        statusHeading.innerText = isExpired ? 'Expired Confirmation Link' : 'Invalid Link';
+        statusMessage.innerText = cleanError || 'This link has expired or has already been used. Please return to GANG and request a fresh link.';
+        btnOpenGang.innerText = 'RETURN TO GANG';
+      } else if (targetError) {
+        // Target rejected by security policy
+        pageTitle.innerText = 'Destination Error';
+        pageSubtitle.innerText = 'The app target deep link is untrusted.';
+        statusCard.className = 'status-card error';
+        statusIcon.innerText = '🛑';
+        statusHeading.innerText = 'Security Validation Blocked';
+        statusMessage.innerText = targetError + ' Only exp:// and gang:// auth/confirm destinations are permitted.';
+        btnOpenGang.classList.add('disabled');
+        btnOpenGang.innerText = 'INVALID TARGET';
+        toggleSettings(true);
+      } else if (!targetToUse) {
+        // Missing target: DO NOT silently fall back to gang:// in Expo Go!
+        pageTitle.innerText = 'Expo Go Target Required';
+        pageSubtitle.innerText = 'The bridge requires your active Expo Go Metro address.';
+        statusCard.className = 'status-card warning';
+        statusIcon.innerText = '⚠️';
+        statusHeading.innerText = 'Expo Go Host Not Specified';
+        statusMessage.innerText = 'Please enter your Metro URL below (e.g. exp://192.168.1.x:8081/--/auth/confirm or tunnel) to launch Expo Go.';
+        btnOpenGang.classList.add('disabled');
+        btnOpenGang.innerText = 'SET TARGET BELOW';
+        toggleSettings(true);
+      } else if (accessToken || pkceCode) {
+        // Successful verification
+        pageTitle.innerText = 'Email Verified!';
+        pageSubtitle.innerText = 'Supabase successfully confirmed your institutional address.';
+        statusCard.className = 'status-card success';
+        statusIcon.innerText = '✦';
+        statusHeading.innerText = 'Verification Successful';
+        statusMessage.innerText = 'Tap below to transfer your secure session to GANG.';
+        btnOpenGang.innerText = 'OPEN GANG →';
+      } else {
+        // Direct visit or awaiting
+        pageTitle.innerText = 'Verification Bridge';
+        pageSubtitle.innerText = 'This page securely routes Supabase confirmations to GANG.';
+        statusCard.className = 'status-card info';
+        statusIcon.innerText = 'ℹ️';
+        statusHeading.innerText = 'Awaiting Verification Link';
+        statusMessage.innerText = 'Please click the confirmation link sent to your @rguktn.ac.in email.';
+        btnOpenGang.innerText = 'OPEN GANG APP';
+      }
+
+      // 5. Construct Final Destination URL
+      window.constructDestinationUrl = function () {
+        var baseTarget = targetToUse;
+        if (!baseTarget || !isValidAppTarget(baseTarget)) {
+          return null;
+        }
+
+        // If error occurred, forward error params so app displays nice banner
+        if (errorDesc) {
+          var errFrag = 'error=' + encodeURIComponent(errorDesc) + (errorCode ? '&error_code=' + encodeURIComponent(errorCode) : '');
+          return baseTarget + (baseTarget.indexOf('#') !== -1 ? '&' : '#') + errFrag;
+        }
+
+        // If implicit tokens in hash (transfer verbatim without re-encoding corruption)
+        if (accessToken && refreshToken) {
+          return baseTarget + (baseTarget.indexOf('#') !== -1 ? '&' : '#') + hash;
+        }
+
+        // If PKCE authorization code in query
+        if (pkceCode) {
+          var separator = baseTarget.indexOf('?') !== -1 ? '&' : '?';
+          return baseTarget + separator + 'code=' + encodeURIComponent(pkceCode);
+        }
+
+        return baseTarget;
+      };
+
+      // 6. User Click Handler
+      window.handleOpenGang = function () {
+        var finalUrl = window.constructDestinationUrl();
+        if (!finalUrl) {
+          alert('Please enter a valid Expo Go URL (exp://<host>:8081/--/auth/confirm) or select standalone gang://');
+          toggleSettings(true);
+          return;
+        }
+
+        // User gesture navigation is permitted by Android Chrome
+        window.location.href = finalUrl;
+
+        setTimeout(function () {
+          var help = document.getElementById('helpNote');
+          if (help) {
+            help.innerHTML = '<strong>Did GANG not open?</strong><br>Ensure Expo Go is active on your device and the Metro host address is correct.';
+          }
+        }, 2500);
+      };
+
+      window.toggleSettings = function (forceOpen) {
+        var panel = document.getElementById('settingsPanel');
+        if (forceOpen === true) {
+          panel.classList.add('open');
+        } else {
+          panel.classList.toggle('open');
+        }
+      };
+
+      window.setPreset = function (type) {
+        var input = document.getElementById('customTargetInput');
+        if (type === 'standalone') {
+          input.value = 'gang://auth/confirm';
+        } else if (type === 'localhost') {
+          input.value = 'exp://localhost:8081/--/auth/confirm';
+        }
+      };
+
+      window.applyCustomTarget = function () {
+        var newTarget = document.getElementById('customTargetInput').value.trim();
+        if (!isValidAppTarget(newTarget)) {
+          alert('Invalid target URL. Must be exp://<host>:8081/--/auth/confirm or gang://auth/confirm');
+          return;
+        }
+
+        sessionStorage.setItem('gang_custom_target', newTarget);
+        targetToUse = newTarget;
+        document.getElementById('targetBadgeValue').innerText = newTarget;
+
+        btnOpenGang.classList.remove('disabled');
+        btnOpenGang.innerText = (accessToken || pkceCode) ? 'OPEN GANG →' : 'OPEN GANG APP';
+
+        statusCard.className = 'status-card info';
+        statusIcon.innerText = 'ℹ️';
+        statusHeading.innerText = 'Target Configured';
+        statusMessage.innerText = 'Target updated to ' + newTarget + '. Tap OPEN GANG to launch.';
+
+        toggleSettings(false);
+      };
+    })();
+  </script>
+</body>
+</html>
