@@ -15,13 +15,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/theme';
 import { RetroLogo } from '../../components/RetroLogo';
-import { RetroButton } from '../../components/RetroButton';
 import { AnimatedPressable } from '../../components/animated/AnimatedPressable';
 import { AnimatedFadeIn } from '../../components/animated/AnimatedFadeIn';
 import { CampusIllustration } from '../../components/CampusIllustration';
 import { useAuthStore } from '../../store/authStore';
 import { triggerHaptic } from '../../lib/haptics';
 import { MOTION, getIsReducedMotion } from '../../lib/motion';
+import { ThreeDKeycardBadge, ThreeDExtrusionButton } from '../../components/3d';
+import { playSound } from '../../lib/sounds';
 
 export default function VerifyOtpScreen() {
   const router = useRouter();
@@ -76,6 +77,7 @@ export default function VerifyOtpScreen() {
 
   const triggerErrorShake = () => {
     triggerHaptic('error');
+    playSound('error');
     if (getIsReducedMotion()) return;
 
     Animated.sequence([
@@ -116,6 +118,7 @@ export default function VerifyOtpScreen() {
       if (res.success) {
         setIsSuccess(true);
         triggerHaptic('success');
+        playSound('success');
 
         // Smooth 400ms transition into app after success animation
         setTimeout(() => {
@@ -148,6 +151,7 @@ export default function VerifyOtpScreen() {
     const newlyFilledIdx = cleaned.length - 1;
     if (newlyFilledIdx >= 0 && newlyFilledIdx < 6 && !getIsReducedMotion()) {
       triggerHaptic('light');
+      playSound('tap');
       Animated.sequence([
         Animated.spring(cellScaleAnims[newlyFilledIdx], {
           toValue: 1.14,
@@ -229,20 +233,12 @@ export default function VerifyOtpScreen() {
             </View>
           </AnimatedFadeIn>
 
-          {/* Retro Keypad Badge Illustration with Success State */}
+          {/* 3D RGUKT Keycard Security Badge with Perspective Tilt */}
           <AnimatedFadeIn delay={80}>
-            <View style={styles.badgeIllustration}>
-              <Text style={[styles.badgeSparkle, { top: 0, left: 24 }]}>✦</Text>
-              <Text style={[styles.badgeSparkle, { top: 8, right: 24 }]}>✦</Text>
-              <View style={[styles.keycardBody, isSuccess && styles.keycardBodySuccess]}>
-                <View style={styles.keycardChip} />
-                <Ionicons
-                  name={isSuccess ? 'checkmark-circle' : 'keypad'}
-                  size={28}
-                  color={isSuccess ? '#FFFFFF' : COLORS.textPrimary}
-                />
-              </View>
-            </View>
+            <ThreeDKeycardBadge
+              email={targetEmail || 'student@rguktn.ac.in'}
+              verified={isSuccess}
+            />
           </AnimatedFadeIn>
 
           {/* Title & Instructions */}
@@ -349,8 +345,8 @@ export default function VerifyOtpScreen() {
             </AnimatedFadeIn>
           )}
 
-          {/* Primary Action Button */}
-          <RetroButton
+          {/* Primary Action 3D Physical Extrusion Button */}
+          <ThreeDExtrusionButton
             title={
               isSuccess
                 ? 'VERIFIED! ENTERING...'
@@ -362,6 +358,7 @@ export default function VerifyOtpScreen() {
             loading={isVerifying || isLoading}
             disabled={otp.length !== 6 || isVerifying || isLoading || isSuccess}
             variant={isSuccess ? 'primary' : 'primary'}
+            extrusionDepth={5}
             style={styles.verifyButton}
           />
 

@@ -11,7 +11,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/theme';
 import { RetroLogo } from '../../components/RetroLogo';
-import { RetroButton } from '../../components/RetroButton';
 import { AnimatedPressable } from '../../components/animated/AnimatedPressable';
 import { AnimatedCard } from '../../components/animated/AnimatedCard';
 import { AnimatedProgressBar } from '../../components/animated/AnimatedProgressBar';
@@ -21,6 +20,8 @@ import { useGangStore } from '../../store/gangStore';
 import { useApplicationStore } from '../../store/applicationStore';
 import { DEFAULT_VIBE_QUESTIONS } from '../../types/questionnaire';
 import { triggerHaptic } from '../../lib/haptics';
+import { playSound } from '../../lib/sounds';
+import { ThreeDExtrusionButton } from '../../components/3d';
 
 export default function VibeCheckFormScreen() {
   const router = useRouter();
@@ -55,6 +56,7 @@ export default function VibeCheckFormScreen() {
     // Validation: check if all 10 questions are answered
     if (answeredCount < 10) {
       triggerHaptic('warning');
+      playSound('error');
       setLocalError(`Please answer all 10 questions before submitting (${answeredCount}/10 completed).`);
       return;
     }
@@ -63,6 +65,7 @@ export default function VibeCheckFormScreen() {
     const ruleCheck = await checkOneGangRule(userId);
     if (!ruleCheck.canApply) {
       triggerHaptic('error');
+      playSound('error');
       router.push({
         pathname: '/vibe-check/submitted',
         params: { ruleLocked: 'true', gangName },
@@ -73,18 +76,21 @@ export default function VibeCheckFormScreen() {
     const res = await submitVibeCheck(gangId, userId);
     if (res.success) {
       triggerHaptic('success');
+      playSound('success');
       router.push({
         pathname: '/vibe-check/submitted',
         params: { gangName },
       });
     } else {
       triggerHaptic('error');
+      playSound('error');
       setLocalError(res.error || 'Failed to submit vibe check.');
     }
   };
 
   const handleSelectMcq = (questionId: string, option: string) => {
     triggerHaptic('selection');
+    playSound('pop');
     setAnswer(questionId, option);
     if (localError) setLocalError(null);
   };
@@ -314,8 +320,8 @@ export default function VibeCheckFormScreen() {
           </View>
         )}
 
-        {/* Main CTA with Tactile Spring Button */}
-        <RetroButton
+        {/* Main CTA with 3D Physical Extrusion Button */}
+        <ThreeDExtrusionButton
           title={
             answeredCount === 10
               ? 'Submit Vibe Check →'
@@ -323,7 +329,8 @@ export default function VibeCheckFormScreen() {
           }
           onPress={handleSubmit}
           loading={isLoading}
-          variant={answeredCount === 10 ? 'primary' : 'surface'}
+          variant={answeredCount === 10 ? 'primary' : 'secondary'}
+          extrusionDepth={5}
           style={styles.submitCta}
         />
 

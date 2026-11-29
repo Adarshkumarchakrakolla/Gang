@@ -17,6 +17,7 @@ import { AnimatedCard } from '../../components/animated/AnimatedCard';
 import { AnimatedFadeIn } from '../../components/animated/AnimatedFadeIn';
 import { useGangStore } from '../../store/gangStore';
 import { triggerHaptic } from '../../lib/haptics';
+import { playSound } from '../../lib/sounds';
 
 const FILTER_PILLS = [
   { id: 'for_you', label: 'For You', icon: '✦' },
@@ -122,6 +123,7 @@ export default function DiscoverScreen() {
                 style={[styles.filterPill, isActive && styles.filterPillActive]}
                 onPress={() => {
                   triggerHaptic('selection');
+                  playSound('pop');
                   setActiveFilter(pill.id);
                 }}
                 hapticFeedback={false}

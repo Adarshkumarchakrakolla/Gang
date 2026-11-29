@@ -55,3 +55,5 @@ export const haptic = {
   warning: () => triggerHaptic('warning'),
   error: () => triggerHaptic('error'),
 };
+
+export const hapticFeedback = haptic;

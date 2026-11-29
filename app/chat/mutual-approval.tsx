@@ -11,10 +11,12 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/theme';
-import { RetroButton } from '../../components/RetroButton';
 import { AnimatedProgressBar } from '../../components/animated/AnimatedProgressBar';
 import { useApprovalStore } from '../../store/approvalStore';
 import { useGangStore } from '../../store/gangStore';
+import { triggerHaptic } from '../../lib/haptics';
+import { playSound } from '../../lib/sounds';
+import { ThreeDExtrusionButton } from '../../components/3d';
 
 export default function MutualApprovalScreen() {
   const router = useRouter();
@@ -51,6 +53,8 @@ export default function MutualApprovalScreen() {
 
   const handleApplicantChoice = async (decision: 'APPROVE' | 'WITHDRAW') => {
     if (decision === 'WITHDRAW') {
+      triggerHaptic('warning');
+      playSound('tap');
       Alert.alert(
         'Confirm Withdrawal',
         'Are you sure you want to withdraw? This will release your active application so you can join or create another gang.',
@@ -70,6 +74,8 @@ export default function MutualApprovalScreen() {
       return;
     }
 
+    triggerHaptic('success');
+    playSound('success');
     const success = await submitApplicantDecision(gId, 'APPROVE');
     if (success && isThresholdMet) {
       setSimulatedCelebration(true);
@@ -77,6 +83,8 @@ export default function MutualApprovalScreen() {
   };
 
   const handleEnterGang = async () => {
+    triggerHaptic('success');
+    playSound('success');
     await finalizeReveal(gId);
     router.replace(`/gang/welcome?gangId=${gId}` as any);
   };
@@ -290,9 +298,10 @@ export default function MutualApprovalScreen() {
               </Text>
             </View>
 
-            <RetroButton
+            <ThreeDExtrusionButton
               title="ENTER GANG & REVEAL IDENTITIES →"
               variant="primary"
+              extrusionDepth={6}
               onPress={handleEnterGang}
               style={{ marginTop: SPACING.md, width: '100%' }}
             />

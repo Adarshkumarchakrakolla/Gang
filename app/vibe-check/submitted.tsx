@@ -17,6 +17,7 @@ import { AnimatedPressable } from '../../components/animated/AnimatedPressable';
 import { AnimatedFadeIn } from '../../components/animated/AnimatedFadeIn';
 import { triggerHaptic } from '../../lib/haptics';
 import { MOTION, getIsReducedMotion } from '../../lib/motion';
+import { playSound } from '../../lib/sounds';
 
 export default function VibeCheckSubmittedScreen() {
   const router = useRouter();
@@ -35,6 +36,7 @@ export default function VibeCheckSubmittedScreen() {
 
   useEffect(() => {
     triggerHaptic('success');
+    playSound('success');
     if (getIsReducedMotion()) {
       checkScaleAnim.setValue(1);
       return;

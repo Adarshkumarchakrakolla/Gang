@@ -21,6 +21,7 @@ import { useChatStore } from '../../store/chatStore';
 import { useGangStore } from '../../store/gangStore';
 import { triggerHaptic } from '../../lib/haptics';
 import { MOTION, getIsReducedMotion } from '../../lib/motion';
+import { playSound } from '../../lib/sounds';
 
 const QUICK_PROMPTS = [
   '👋 Hey everyone!',
@@ -182,6 +183,7 @@ export default function AnonymousRoomScreen() {
     const textToSend = inputText;
     setInputText('');
     triggerHaptic('light');
+    playSound('send');
 
     try {
       await sendMessage(roomId, textToSend);
@@ -192,6 +194,7 @@ export default function AnonymousRoomScreen() {
 
   const handleQuickPrompt = async (prompt: string) => {
     triggerHaptic('light');
+    playSound('send');
     try {
       await quickReply(roomId, prompt);
     } catch {
@@ -230,7 +233,10 @@ export default function AnonymousRoomScreen() {
 
           <AnimatedPressable
             style={styles.infoButton}
-            onPress={() => setShowInfoModal(true)}
+            onPress={() => {
+              playSound('modal');
+              setShowInfoModal(true);
+            }}
             accessibilityLabel="Chat rules info"
             hapticFeedback="light"
           >

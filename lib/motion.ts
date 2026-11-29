@@ -97,3 +97,5 @@ export function createStaggeredEntrance(
     Animated.stagger(staggerTime, animations),
   ]);
 }
+
+export const SPRING_CONFIGS = MOTION.spring;

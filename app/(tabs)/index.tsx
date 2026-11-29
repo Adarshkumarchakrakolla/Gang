@@ -21,6 +21,8 @@ import { useAuthStore } from '../../store/authStore';
 import { useGangStore } from '../../store/gangStore';
 import { triggerHaptic } from '../../lib/haptics';
 import { getIsReducedMotion } from '../../lib/motion';
+import { ThreeDCard } from '../../components/3d';
+import { playSound } from '../../lib/sounds';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -100,6 +102,7 @@ export default function HomeScreen() {
   }, [floatAnim, pulseAnim]);
 
   const onRefresh = async () => {
+    playSound('pop');
     setRefreshing(true);
     triggerHaptic('light');
     try {
@@ -273,7 +276,7 @@ export default function HomeScreen() {
           contentContainerStyle={{ paddingRight: SPACING.md }}
         >
           {tailoredGangs.map((gang, index) => (
-            <AnimatedPressable
+            <ThreeDCard
               key={gang.id}
               style={[
                 styles.tailoredCard,
@@ -289,7 +292,6 @@ export default function HomeScreen() {
                   params: { id: gang.id },
                 })
               }
-              hapticFeedback="light"
             >
               {/* Match Badge */}
               <View style={styles.matchPillBadge}>
@@ -319,7 +321,7 @@ export default function HomeScreen() {
                   </View>
                 </View>
               </View>
-            </AnimatedPressable>
+            </ThreeDCard>
           ))}
         </ScrollView>
 
@@ -368,6 +370,7 @@ export default function HomeScreen() {
                   isSelected && styles.categoryPillActive,
                 ]}
                 onPress={() => {
+                  playSound('pop');
                   setSelectedInterest(cat.label);
                 }}
                 hapticFeedback="selection"

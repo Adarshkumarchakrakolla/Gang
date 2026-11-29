@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/theme';
 import { MOTION, getIsReducedMotion } from '../../lib/motion';
 import { triggerHaptic } from '../../lib/haptics';
+import { playSound } from '../../lib/sounds';
 
 export interface AnimatedButtonProps {
   title: string;
@@ -47,6 +48,7 @@ export const AnimatedButton: React.FC<AnimatedButtonProps> = ({
   useEffect(() => {
     if (success) {
       triggerHaptic('success');
+      playSound('success');
       Animated.spring(successScaleAnim, {
         toValue: 1,
         ...MOTION.spring.bouncy,
@@ -61,6 +63,7 @@ export const AnimatedButton: React.FC<AnimatedButtonProps> = ({
     if (hapticOnPress) {
       triggerHaptic('light');
     }
+    playSound('tap');
     if (!getIsReducedMotion()) {
       Animated.parallel([
         Animated.spring(scaleAnim, {

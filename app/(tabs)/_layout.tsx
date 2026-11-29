@@ -3,6 +3,7 @@ import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, BORDERS } from '../../constants/theme';
 import { triggerHaptic } from '../../lib/haptics';
+import { playSound } from '../../lib/sounds';
 
 export default function TabsLayout() {
   return (
@@ -10,6 +11,7 @@ export default function TabsLayout() {
       screenListeners={{
         tabPress: () => {
           triggerHaptic('selection');
+          playSound('tap');
         },
       }}
       screenOptions={{
