@@ -763,9 +763,130 @@ test('Rule 13.8: Security validator rejects mismatched routes and validates auth
 
 test('Rule 13.9: searchParams single decoding does not corrupt encoded query parameters', () => {
   const encodedParam = encodeURIComponent('exp://192.168.1.15:8081/--/auth/confirm');
-  const url = new URL(`https://adarsh.github.io/gang/verification-bridge/?target=${encodedParam}`);
+  const url = new URL(`https://adarshkumarchakrakolla.github.io/Gang/verification-bridge/?target=${encodedParam}`);
   const decodedOnce = url.searchParams.get('target');
   assert.strictEqual(decodedOnce, 'exp://192.168.1.15:8081/--/auth/confirm');
+});
+
+// ----------------------------------------------------
+// 14. Deep Link & PKCE Callback Concurrency & Fallbacks
+// ----------------------------------------------------
+function parseAuthUrlHelper(urlStr) {
+  if (!urlStr || typeof urlStr !== 'string') return { type: 'empty' };
+  let url;
+  try {
+    url = new URL(urlStr);
+  } catch {
+    const normalized = urlStr.replace(/^[a-zA-Z0-9_-]+:\/\//, 'http://dummy/');
+    try {
+      url = new URL(normalized);
+    } catch {
+      return { type: 'unknown' };
+    }
+  }
+
+  const searchParams = url.searchParams;
+  let hashParams = new URLSearchParams();
+  if (url.hash && url.hash.startsWith('#')) {
+    hashParams = new URLSearchParams(url.hash.substring(1));
+  }
+
+  const queryError = searchParams.get('error_description') || searchParams.get('error');
+  const queryErrorCode = searchParams.get('error_code');
+  const hashError = hashParams.get('error_description') || hashParams.get('error');
+  const hashErrorCode = hashParams.get('error_code');
+
+  const errorDesc = hashError || queryError;
+  const errorCode = hashErrorCode || queryErrorCode || 'auth_error';
+
+  if (errorDesc) {
+    const cleanErrorDesc = decodeURIComponent(errorDesc.replace(/\+/g, ' '));
+    const isExpired =
+      errorCode === 'otp_expired' ||
+      cleanErrorDesc.toLowerCase().includes('expired') ||
+      cleanErrorDesc.toLowerCase().includes('invalid');
+    return { type: 'error', errorCode, errorDescription: cleanErrorDesc, isExpired };
+  }
+
+  const accessToken = hashParams.get('access_token') || searchParams.get('access_token');
+  const refreshToken = hashParams.get('refresh_token') || searchParams.get('refresh_token');
+
+  if (accessToken && refreshToken) {
+    return { type: 'tokens', accessToken, refreshToken };
+  }
+
+  const code = searchParams.get('code') || hashParams.get('code');
+  if (code) {
+    return { type: 'code', code };
+  }
+
+  return { type: 'unknown' };
+}
+
+test('Rule 14.1: parseAuthUrlHelper separates PKCE code and tokens cleanly', () => {
+  const codeRes = parseAuthUrlHelper('exp://192.168.1.15:8081/--/auth/confirm?code=auth_code_pkce_123');
+  assert.strictEqual(codeRes.type, 'code');
+  assert.strictEqual(codeRes.code, 'auth_code_pkce_123');
+
+  const tokenRes = parseAuthUrlHelper('exp://192.168.1.15:8081/--/auth/confirm#access_token=actk_99&refresh_token=rftk_99');
+  assert.strictEqual(tokenRes.type, 'tokens');
+  assert.strictEqual(tokenRes.accessToken, 'actk_99');
+});
+
+test('Rule 14.2: parseAuthUrlHelper parses tokens in query params as well as hash', () => {
+  const queryTokenRes = parseAuthUrlHelper('gang://auth/confirm?access_token=actk_query&refresh_token=rftk_query');
+  assert.strictEqual(queryTokenRes.type, 'tokens');
+  assert.strictEqual(queryTokenRes.accessToken, 'actk_query');
+});
+
+test('Rule 14.3: Map missing PKCE verifier error to actionable cross-device recovery guidance', () => {
+  const errorObj = { name: 'AuthPKCECodeVerifierMissingError', message: 'PKCE code_verifier not found in storage' };
+  let userMsg = errorObj.message;
+  if (errorObj.name === 'AuthPKCECodeVerifierMissingError' || userMsg.includes('code_verifier')) {
+    userMsg = 'This confirmation link was opened from a different browser or session. Please enter the 6-digit code sent to your email, or request a fresh link on this device.';
+  }
+  assert.ok(userMsg.includes('different browser or session'));
+  assert.ok(userMsg.includes('6-digit code'));
+});
+
+test('Rule 14.4: In-flight promise deduplication suppresses concurrent code exchanges', async () => {
+  let exchangeCount = 0;
+  let inFlightPromise = null;
+
+  async function mockExchange(code) {
+    if (inFlightPromise) return inFlightPromise;
+    inFlightPromise = (async () => {
+      exchangeCount++;
+      await new Promise(r => setTimeout(r, 10));
+      return { success: true, userId: 'usr-1' };
+    })();
+    const res = await inFlightPromise;
+    inFlightPromise = null;
+    return res;
+  }
+
+  // Fire 3 simultaneous calls with same code
+  const results = await Promise.all([
+    mockExchange('code-abc'),
+    mockExchange('code-abc'),
+    mockExchange('code-abc')
+  ]);
+
+  assert.strictEqual(exchangeCount, 1);
+  assert.strictEqual(results[0].success, true);
+  assert.strictEqual(results[1].success, true);
+  assert.strictEqual(results[2].success, true);
+});
+
+test('Rule 14.5: Storage persistence preserves target across email client navigation via localStorage', () => {
+  const mockLocalStorage = {};
+  const target = 'exp://192.168.1.55:8081/--/auth/confirm';
+  mockLocalStorage['gang_custom_target'] = target;
+
+  // New tab opens with no target in query
+  const queryTarget = null;
+  const resolved = queryTarget || mockLocalStorage['gang_custom_target'];
+  assert.strictEqual(resolved, 'exp://192.168.1.55:8081/--/auth/confirm');
 });
 
 

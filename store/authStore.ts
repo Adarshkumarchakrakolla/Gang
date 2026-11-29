@@ -49,6 +49,9 @@ interface AuthState {
   initializeAuth: () => Promise<void>;
 }
 
+let activeAuthCallbackPromise: Promise<{ success: boolean; error?: string; isExpired?: boolean }> | null = null;
+let lastExchangedCode: string | null = null;
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   session: null,
@@ -207,95 +210,144 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   handleAuthCallback: async (urlStr: string) => {
-    // If user already authenticated and this is not an error callback, return success
+    // 1. If user already authenticated and this is not an error callback, return success
     if (get().session?.user && !urlStr.includes('error=')) {
+      console.log('[AuthStore] Stage: SESSION_ALREADY_ACTIVE');
       return { success: true };
     }
 
-    set({ isLoading: true, error: null });
-
-    if (!isSupabaseConfigured()) {
-      const err = 'Supabase is not configured.';
-      set({ isLoading: false, error: err });
-      return { success: false, error: err };
+    // 2. Prevent duplicate concurrent exchanges
+    if (activeAuthCallbackPromise) {
+      console.log('[AuthStore] Concurrency guard: awaiting in-flight auth exchange promise');
+      return activeAuthCallbackPromise;
     }
 
-    try {
-      const parsed = parseAuthUrl(urlStr);
+    activeAuthCallbackPromise = (async () => {
+      set({ isLoading: true, error: null });
 
-      if (parsed.type === 'error') {
-        const errorMsg = parsed.errorDescription || 'Authentication failed or link is invalid.';
-        set({ isLoading: false, error: errorMsg });
-        return { success: false, error: errorMsg, isExpired: parsed.isExpired };
+      if (!isSupabaseConfigured()) {
+        const err = 'Supabase credentials are not configured in your environment.';
+        set({ isLoading: false, error: err });
+        return { success: false, error: err };
       }
 
-      if (parsed.type === 'tokens' && parsed.accessToken && parsed.refreshToken) {
-        const { data, error } = await supabase.auth.setSession({
-          access_token: parsed.accessToken,
-          refresh_token: parsed.refreshToken,
-        });
+      try {
+        const parsed = parseAuthUrl(urlStr);
+        console.log('[AuthStore] Stage: URL_PARSED, payloadType:', parsed.type);
 
-        if (error || !data.user) {
-          const errorMsg = error?.message || 'Failed to establish session from confirmation tokens.';
+        if (parsed.type === 'error') {
+          const errorMsg = parsed.errorDescription || 'Authentication failed or link is invalid.';
+          console.warn('[AuthStore] Stage: EXCHANGE_ERROR, code:', parsed.errorCode);
           set({ isLoading: false, error: errorMsg });
-          return { success: false, error: errorMsg };
+          return { success: false, error: errorMsg, isExpired: parsed.isExpired };
         }
 
-        set({
-          user: data.user,
-          session: data.session,
-          pendingEmail: data.user.email || get().pendingEmail,
-          isLoading: false,
-          error: null,
-        });
+        // Implicit flow tokens
+        if (parsed.type === 'tokens' && parsed.accessToken && parsed.refreshToken) {
+          console.log('[AuthStore] Stage: SESSION_EXCHANGING, method: tokens');
+          const { data, error } = await supabase.auth.setSession({
+            access_token: parsed.accessToken,
+            refresh_token: parsed.refreshToken,
+          });
 
-        await get().fetchProfile(data.user.id);
-        return { success: true };
-      }
+          if (error || !data.user) {
+            const errorMsg = error?.message || 'Failed to establish session from confirmation tokens.';
+            console.warn('[AuthStore] Stage: EXCHANGE_ERROR, reason: setSession failed');
+            set({ isLoading: false, error: errorMsg });
+            return { success: false, error: errorMsg };
+          }
 
-      if (parsed.type === 'code' && parsed.code) {
-        const { data, error } = await supabase.auth.exchangeCodeForSession(parsed.code);
+          console.log('[AuthStore] Stage: SESSION_CONFIRMED, method: tokens, userId:', data.user.id);
+          set({
+            user: data.user,
+            session: data.session,
+            pendingEmail: data.user.email || get().pendingEmail,
+            isLoading: false,
+            error: null,
+          });
 
-        if (error || !data.user) {
-          const errorMsg = error?.message || 'Failed to exchange auth code for session.';
-          set({ isLoading: false, error: errorMsg });
-          return { success: false, error: errorMsg };
+          await get().fetchProfile(data.user.id);
+          return { success: true };
         }
 
-        set({
-          user: data.user,
-          session: data.session,
-          pendingEmail: data.user.email || get().pendingEmail,
-          isLoading: false,
-          error: null,
-        });
+        // PKCE flow authorization code
+        if (parsed.type === 'code' && parsed.code) {
+          // If this exact code was already exchanged by this app instance and session is active
+          if (lastExchangedCode === parsed.code && get().session?.user) {
+            console.log('[AuthStore] Stage: CODE_ALREADY_EXCHANGED, skipping duplicate');
+            set({ isLoading: false });
+            return { success: true };
+          }
 
-        await get().fetchProfile(data.user.id);
-        return { success: true };
+          console.log('[AuthStore] Stage: SESSION_EXCHANGING, method: pkce_code');
+          const { data, error } = await supabase.auth.exchangeCodeForSession(parsed.code);
+
+          if (error || !data.user) {
+            let errorMsg = error?.message || 'Failed to exchange auth code for session.';
+            const isVerifierMissing =
+              error?.name === 'AuthPKCECodeVerifierMissingError' ||
+              errorMsg.toLowerCase().includes('code_verifier') ||
+              errorMsg.toLowerCase().includes('code verifier') ||
+              errorMsg.toLowerCase().includes('both auth code and code verifier');
+
+            if (isVerifierMissing) {
+              errorMsg =
+                'This confirmation link was opened from a different browser or session. Please enter the 6-digit code sent to your email, or request a fresh link on this device.';
+            }
+
+            console.warn('[AuthStore] Stage: EXCHANGE_ERROR, reason: exchangeCodeForSession failed');
+            set({ isLoading: false, error: errorMsg });
+            return { success: false, error: errorMsg };
+          }
+
+          lastExchangedCode = parsed.code;
+          console.log('[AuthStore] Stage: SESSION_CONFIRMED, method: pkce, userId:', data.user.id);
+
+          set({
+            user: data.user,
+            session: data.session,
+            pendingEmail: data.user.email || get().pendingEmail,
+            isLoading: false,
+            error: null,
+          });
+
+          await get().fetchProfile(data.user.id);
+          return { success: true };
+        }
+
+        // Check if session was already picked up by Supabase client
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (session?.user) {
+          console.log('[AuthStore] Stage: SESSION_RECOVERED_FROM_CLIENT, userId:', session.user.id);
+          set({
+            user: session.user,
+            session,
+            pendingEmail: session.user.email || get().pendingEmail,
+            isLoading: false,
+            error: null,
+          });
+          await get().fetchProfile(session.user.id);
+          return { success: true };
+        }
+
+        const unknownErr =
+          'No confirmation parameters found in link. Please click the verification link in your email.';
+        console.warn('[AuthStore] Stage: EXCHANGE_ERROR, reason: unknown_parameters');
+        set({ isLoading: false, error: unknownErr });
+        return { success: false, error: unknownErr };
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Error processing confirmation link';
+        console.warn('[AuthStore] Stage: UNCAUGHT_EXCHANGE_ERROR');
+        set({ isLoading: false, error: msg });
+        return { success: false, error: msg };
+      } finally {
+        activeAuthCallbackPromise = null;
       }
+    })();
 
-      // Check if session was already picked up by Supabase client
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.user) {
-        set({
-          user: session.user,
-          session,
-          pendingEmail: session.user.email || get().pendingEmail,
-          isLoading: false,
-          error: null,
-        });
-        await get().fetchProfile(session.user.id);
-        return { success: true };
-      }
-
-      const unknownErr = 'Invalid or unrecognized confirmation link parameters.';
-      set({ isLoading: false, error: unknownErr });
-      return { success: false, error: unknownErr };
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error processing confirmation link';
-      set({ isLoading: false, error: msg });
-      return { success: false, error: msg };
-    }
+    return activeAuthCallbackPromise;
   },
 
   fetchProfile: async (userId: string) => {

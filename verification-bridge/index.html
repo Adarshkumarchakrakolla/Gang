@@ -500,6 +500,7 @@
         }
 
         try {
+          localStorage.setItem('gang_custom_target', newTarget);
           sessionStorage.setItem('gang_custom_target', newTarget);
         } catch (e) {}
 
@@ -606,7 +607,7 @@
       var rawTarget = searchParams.get('target');
       var storedTarget = null;
       try {
-        storedTarget = sessionStorage.getItem('gang_custom_target');
+        storedTarget = localStorage.getItem('gang_custom_target') || sessionStorage.getItem('gang_custom_target');
       } catch (e) {}
 
       var targetError = null;
@@ -614,6 +615,10 @@
       if (rawTarget) {
         if (isValidAppTarget(rawTarget)) {
           targetToUse = rawTarget.trim();
+          try {
+            localStorage.setItem('gang_custom_target', targetToUse);
+            sessionStorage.setItem('gang_custom_target', targetToUse);
+          } catch (e) {}
         } else {
           targetError = 'The provided app target is invalid or unapproved for security reasons.';
         }
@@ -674,6 +679,16 @@
         if (statusHeading) statusHeading.innerText = 'Verification Successful';
         if (statusMessage) statusMessage.innerText = 'Tap below to transfer your secure session to GANG.';
         if (btnOpenGang) btnOpenGang.innerText = 'OPEN GANG →';
+
+        // Auto-launch deep link after a brief pause if target is verified and no errors
+        if (targetToUse && !errorDesc && !targetError) {
+          setTimeout(function () {
+            var autoUrl = constructDestinationUrl();
+            if (autoUrl) {
+              window.location.href = autoUrl;
+            }
+          }, 800);
+        }
       } else {
         if (pageTitle) pageTitle.innerText = 'Verification Bridge';
         if (pageSubtitle) pageSubtitle.innerText = 'This page securely routes Supabase confirmations to GANG.';

@@ -5,7 +5,10 @@ import { Platform } from 'react-native';
 
 /**
  * Custom storage adapter for Supabase session persistence using Expo SecureStore.
+ * Includes automatic chunking for payloads exceeding Android SecureStore's 2048-byte limit.
  */
+const CHUNK_SIZE = 1800;
+
 const ExpoSecureStoreAdapter = {
   getItem: async (key: string): Promise<string | null> => {
     try {
@@ -14,6 +17,17 @@ const ExpoSecureStoreAdapter = {
           return localStorage.getItem(key);
         }
         return null;
+      }
+      const isChunked = await SecureStore.getItemAsync(`${key}_chunked`);
+      if (isChunked === 'true') {
+        const countStr = await SecureStore.getItemAsync(`${key}_count`);
+        const count = countStr ? parseInt(countStr, 10) : 0;
+        let fullValue = '';
+        for (let i = 0; i < count; i++) {
+          const chunk = await SecureStore.getItemAsync(`${key}_chunk_${i}`);
+          if (chunk) fullValue += chunk;
+        }
+        return fullValue || null;
       }
       return await SecureStore.getItemAsync(key);
     } catch {
@@ -28,9 +42,22 @@ const ExpoSecureStoreAdapter = {
         }
         return;
       }
-      await SecureStore.setItemAsync(key, value);
-    } catch {
-      // Storage errors are handled gracefully
+      if (value.length > CHUNK_SIZE) {
+        const count = Math.ceil(value.length / CHUNK_SIZE);
+        await SecureStore.setItemAsync(`${key}_chunked`, 'true');
+        await SecureStore.setItemAsync(`${key}_count`, count.toString());
+        for (let i = 0; i < count; i++) {
+          const chunk = value.substring(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+          await SecureStore.setItemAsync(`${key}_chunk_${i}`, chunk);
+        }
+        await SecureStore.deleteItemAsync(key).catch(() => {});
+      } else {
+        await SecureStore.setItemAsync(key, value);
+        await SecureStore.deleteItemAsync(`${key}_chunked`).catch(() => {});
+        await SecureStore.deleteItemAsync(`${key}_count`).catch(() => {});
+      }
+    } catch (e) {
+      console.warn('[ExpoSecureStoreAdapter] setItem error:', e);
     }
   },
   removeItem: async (key: string): Promise<void> => {
@@ -40,6 +67,16 @@ const ExpoSecureStoreAdapter = {
           localStorage.removeItem(key);
         }
         return;
+      }
+      const isChunked = await SecureStore.getItemAsync(`${key}_chunked`);
+      if (isChunked === 'true') {
+        const countStr = await SecureStore.getItemAsync(`${key}_count`);
+        const count = countStr ? parseInt(countStr, 10) : 0;
+        for (let i = 0; i < count; i++) {
+          await SecureStore.deleteItemAsync(`${key}_chunk_${i}`).catch(() => {});
+        }
+        await SecureStore.deleteItemAsync(`${key}_chunked`).catch(() => {});
+        await SecureStore.deleteItemAsync(`${key}_count`).catch(() => {});
       }
       await SecureStore.deleteItemAsync(key);
     } catch {

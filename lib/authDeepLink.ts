@@ -57,11 +57,16 @@ export function getExpoDeepLink(): string {
 export function getBridgeRedirectUrl(): string {
   const bridgeBase =
     (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_AUTH_BRIDGE_URL?.trim()) ||
-    'https://adarsh.github.io/gang/verification-bridge/';
+    'https://adarshkumarchakrakolla.github.io/Gang/verification-bridge/';
+
+  let cleanBase = bridgeBase.trim();
+  if (!cleanBase.endsWith('/') && !cleanBase.includes('?')) {
+    cleanBase += '/';
+  }
 
   const targetDeepLink = getExpoDeepLink();
-  const separator = bridgeBase.includes('?') ? '&' : '?';
-  return `${bridgeBase}${separator}target=${encodeURIComponent(targetDeepLink)}`;
+  const separator = cleanBase.includes('?') ? '&' : '?';
+  return `${cleanBase}${separator}target=${encodeURIComponent(targetDeepLink)}`;
 }
 
 /**
@@ -77,6 +82,7 @@ export function getAuthRedirectUrl(): string {
  * Parses incoming deep links from Supabase confirmation emails or the verification bridge.
  * Handles hash fragments (#access_token=...), query params (?code=...),
  * and Supabase error codes (#error=access_denied&error_code=otp_expired).
+ * Safe against tokens appearing in either query or hash fragment.
  */
 export function parseAuthUrl(urlStr: string): ParsedAuthResult {
   if (!urlStr || typeof urlStr !== 'string') {
@@ -87,7 +93,7 @@ export function parseAuthUrl(urlStr: string): ParsedAuthResult {
   try {
     url = new URL(urlStr);
   } catch {
-    // For non-HTTP custom schemes (e.g. gang://auth/confirm)
+    // For non-HTTP custom schemes (e.g. gang://auth/confirm or exp://)
     const normalized = urlStr.replace(/^[a-zA-Z0-9_-]+:\/\//, 'http://dummy/');
     try {
       url = new URL(normalized);
@@ -96,20 +102,18 @@ export function parseAuthUrl(urlStr: string): ParsedAuthResult {
     }
   }
 
-  // 1. Check query parameters (PKCE code or query errors)
+  // 1. Check query parameters
   const searchParams = url.searchParams;
-  const code = searchParams.get('code');
-  const queryError = searchParams.get('error_description') || searchParams.get('error');
-  const queryErrorCode = searchParams.get('error_code');
 
-  // 2. Check hash fragments (Supabase returns tokens in hash by default)
+  // 2. Check hash fragments
   let hashParams = new URLSearchParams();
   if (url.hash && url.hash.startsWith('#')) {
     hashParams = new URLSearchParams(url.hash.substring(1));
   }
 
-  const accessToken = hashParams.get('access_token');
-  const refreshToken = hashParams.get('refresh_token');
+  // Support both hash and query parameter placement for all auth indicators
+  const queryError = searchParams.get('error_description') || searchParams.get('error');
+  const queryErrorCode = searchParams.get('error_code');
   const hashError = hashParams.get('error_description') || hashParams.get('error');
   const hashErrorCode = hashParams.get('error_code');
 
@@ -131,6 +135,9 @@ export function parseAuthUrl(urlStr: string): ParsedAuthResult {
     };
   }
 
+  const accessToken = hashParams.get('access_token') || searchParams.get('access_token');
+  const refreshToken = hashParams.get('refresh_token') || searchParams.get('refresh_token');
+
   if (accessToken && refreshToken) {
     return {
       type: 'tokens',
@@ -139,6 +146,7 @@ export function parseAuthUrl(urlStr: string): ParsedAuthResult {
     };
   }
 
+  const code = searchParams.get('code') || hashParams.get('code');
   if (code) {
     return {
       type: 'code',

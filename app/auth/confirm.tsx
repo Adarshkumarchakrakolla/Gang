@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -15,10 +15,20 @@ import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/t
 import { RetroLogo } from '../../components/RetroLogo';
 import { RetroButton } from '../../components/RetroButton';
 import { useAuthStore } from '../../store/authStore';
+import { parseAuthUrl } from '../../lib/authDeepLink';
 
 export default function AuthConfirmScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams();
+  const params = useLocalSearchParams<{
+    code?: string;
+    access_token?: string;
+    refresh_token?: string;
+    error?: string;
+    error_description?: string;
+    error_code?: string;
+    email?: string;
+  }>();
+
   const {
     profile,
     handleAuthCallback,
@@ -34,11 +44,15 @@ export default function AuthConfirmScreen() {
   const [isExpired, setIsExpired] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
 
-  // Animated progress for neo-brutalist verification badge
+  // Execution guards to prevent duplicate exchanges across events/renders
+  const isProcessingRef = useRef(false);
+  const handledRef = useRef(false);
+
+  // Animated progress bar for neo-brutalist verification badge
   const [progressAnim] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
-    Animated.loop(
+    const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(progressAnim, {
           toValue: 1,
@@ -51,123 +65,191 @@ export default function AuthConfirmScreen() {
           useNativeDriver: false,
         }),
       ])
-    ).start();
+    );
+    loop.start();
+    return () => loop.stop();
   }, [progressAnim]);
+
+  // Safe navigation helper that verifies authenticated session before routing (Requirement 8)
+  const navigateAfterSuccess = useCallback(() => {
+    setTimeout(() => {
+      const activeSession = useAuthStore.getState().session;
+      if (!activeSession?.user) {
+        console.warn('[AuthConfirm] Hold navigation: Active session not confirmed');
+        setStatus('error');
+        setErrorMessage('Session confirmation pending. Please try logging in again.');
+        return;
+      }
+
+      console.log('[AuthConfirm] Session confirmed, navigating user to destination');
+      const currentProfile = useAuthStore.getState().profile;
+      if (currentProfile?.display_name) {
+        router.replace('/(tabs)');
+      } else {
+        router.replace('/(auth)/complete-profile');
+      }
+    }, 1000);
+  }, [router]);
+
+  // Unified callback execution pipeline
+  const processAuthPayload = useCallback(
+    async (sourceUrlOrParams: string) => {
+      if (isProcessingRef.current || handledRef.current) {
+        console.log('[AuthConfirm] Processing already active or completed, skipping duplicate');
+        return;
+      }
+
+      isProcessingRef.current = true;
+      try {
+        console.log('[AuthConfirm] Dispatching auth payload to handler');
+        const res = await handleAuthCallback(sourceUrlOrParams);
+
+        if (res.success) {
+          handledRef.current = true;
+          console.log('[AuthConfirm] Auth callback succeeded');
+          setStatus('success');
+          navigateAfterSuccess();
+        } else {
+          console.warn('[AuthConfirm] Auth callback rejected:', res.error);
+          setErrorMessage(res.error || 'Verification link could not be processed.');
+          setIsExpired(Boolean(res.isExpired));
+          setStatus('error');
+        }
+      } catch (err: unknown) {
+        console.warn('[AuthConfirm] Exception during payload processing');
+        const msg = err instanceof Error ? err.message : 'Error processing confirmation link';
+        setErrorMessage(msg);
+        setStatus('error');
+      } finally {
+        isProcessingRef.current = false;
+      }
+    },
+    [handleAuthCallback, navigateAfterSuccess]
+  );
 
   useEffect(() => {
     let isMounted = true;
     let urlSubscription: { remove: () => void } | null = null;
+    let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
 
-    async function processConfirmation() {
-      try {
-        // 1. If an active session is already established, succeed immediately
-        const activeSession = useAuthStore.getState().session;
-        if (activeSession?.user) {
-          if (isMounted) {
-            setStatus('success');
-            setTimeout(() => {
-              if (isMounted) {
-                const currentProfile = useAuthStore.getState().profile;
-                if (currentProfile?.display_name) {
-                  router.replace('/(tabs)');
-                } else {
-                  router.replace('/(auth)/complete-profile');
-                }
-              }
-            }, 1200);
-          }
-          return;
+    async function evaluateIncomingState() {
+      // Stage 1: Fast-path for already established session
+      const activeSession = useAuthStore.getState().session;
+      if (activeSession?.user) {
+        console.log('[AuthConfirm] Fast-path: Active session already present in store');
+        if (isMounted) {
+          handledRef.current = true;
+          setStatus('success');
+          navigateAfterSuccess();
         }
-
-        // 2. If error passed in route params
-        if (params.error || params.error_description) {
-          const desc = (params.error_description || params.error || 'Invalid confirmation link') as string;
-          const cleanDesc = decodeURIComponent(desc.replace(/\+/g, ' '));
-          if (isMounted) {
-            setErrorMessage(cleanDesc);
-            setIsExpired(cleanDesc.toLowerCase().includes('expired') || cleanDesc.toLowerCase().includes('invalid'));
-            setStatus('error');
-          }
-          return;
-        }
-
-        // 3. Listen for incoming deep links while screen is mounted (warm start)
-        urlSubscription = Linking.addEventListener('url', async ({ url }) => {
-          if (url && (url.includes('access_token=') || url.includes('code=') || url.includes('error='))) {
-            const res = await handleAuthCallback(url);
-            if (isMounted) {
-              if (res.success) {
-                setStatus('success');
-                setTimeout(() => {
-                  if (isMounted) {
-                    const currentProfile = useAuthStore.getState().profile;
-                    if (currentProfile?.display_name) {
-                      router.replace('/(tabs)');
-                    } else {
-                      router.replace('/(auth)/complete-profile');
-                    }
-                  }
-                }, 1200);
-              } else {
-                setErrorMessage(res.error || 'Verification link could not be processed.');
-                setIsExpired(Boolean(res.isExpired));
-                setStatus('error');
-              }
-            }
-          }
-        });
-
-        // 4. Check initial deep link or query params
-        const initialUrl = await Linking.getInitialURL();
-        let targetUrl = initialUrl || '';
-
-        // If code passed in route search params
-        if (!targetUrl && params.code) {
-          targetUrl = `gang://auth/confirm?code=${encodeURIComponent(params.code as string)}`;
-        }
-
-        if (targetUrl) {
-          const res = await handleAuthCallback(targetUrl);
-          if (!isMounted) return;
-
-          if (res.success) {
-            setStatus('success');
-            setTimeout(() => {
-              if (isMounted) {
-                const currentProfile = useAuthStore.getState().profile;
-                if (currentProfile?.display_name) {
-                  router.replace('/(tabs)');
-                } else {
-                  router.replace('/(auth)/complete-profile');
-                }
-              }
-            }, 1200);
-          } else {
-            setErrorMessage(res.error || 'Verification link could not be processed.');
-            setIsExpired(Boolean(res.isExpired));
-            setStatus('error');
-          }
-        }
-      } catch (err: unknown) {
-        if (!isMounted) return;
-        const msg = err instanceof Error ? err.message : 'Error processing confirmation';
-        setErrorMessage(msg);
-        setStatus('error');
+        return;
       }
+
+      // Stage 2: Check for error parameters passed in route query
+      if (params.error || params.error_description) {
+        const desc = (params.error_description || params.error || 'Verification link error') as string;
+        const cleanDesc = decodeURIComponent(desc.replace(/\+/g, ' '));
+        console.warn('[AuthConfirm] Error detected in route parameters');
+        if (isMounted) {
+          handledRef.current = true;
+          setErrorMessage(cleanDesc);
+          setIsExpired(
+            params.error_code === 'otp_expired' ||
+            cleanDesc.toLowerCase().includes('expired') ||
+            cleanDesc.toLowerCase().includes('invalid')
+          );
+          setStatus('error');
+        }
+        return;
+      }
+
+      // Stage 3: Setup warm-start deep link listener while screen is mounted
+      urlSubscription = Linking.addEventListener('url', async ({ url }) => {
+        console.log('[AuthConfirm] Deep link URL event received (warm start)');
+        if (url && (url.includes('access_token=') || url.includes('code=') || url.includes('error='))) {
+          if (timeoutTimer) clearTimeout(timeoutTimer);
+          await processAuthPayload(url);
+        }
+      });
+
+      // Stage 4: Check if code or tokens are directly present in route params
+      if (params.code) {
+        console.log('[AuthConfirm] PKCE authorization code detected in route search params');
+        const syntheticUrl = `gang://auth/confirm?code=${encodeURIComponent(params.code as string)}`;
+        await processAuthPayload(syntheticUrl);
+        return;
+      }
+
+      if (params.access_token && params.refresh_token) {
+        console.log('[AuthConfirm] Implicit tokens detected in route search params');
+        const syntheticUrl = `gang://auth/confirm#access_token=${encodeURIComponent(
+          params.access_token as string
+        )}&refresh_token=${encodeURIComponent(params.refresh_token as string)}`;
+        await processAuthPayload(syntheticUrl);
+        return;
+      }
+
+      // Stage 5: Check initial cold-start launch URL
+      try {
+        const initialUrl = await Linking.getInitialURL();
+        if (initialUrl) {
+          const parsedInitial = parseAuthUrl(initialUrl);
+          if (
+            parsedInitial.type === 'code' ||
+            parsedInitial.type === 'tokens' ||
+            parsedInitial.type === 'error'
+          ) {
+            console.log('[AuthConfirm] Cold start payload detected in initialURL, type:', parsedInitial.type);
+            await processAuthPayload(initialUrl);
+            return;
+          }
+        }
+      } catch {
+        // Fall through to grace period timer
+      }
+
+      // Stage 6: Grace-period fallback timer (ensures loading spinner NEVER hangs indefinitely)
+      timeoutTimer = setTimeout(() => {
+        if (isMounted && !handledRef.current && status === 'verifying') {
+          console.log('[AuthConfirm] Grace period elapsed without auth payload, transitioning to error');
+          setStatus('error');
+          setErrorMessage(
+            'No confirmation link or code detected. Please tap the verification link sent to your institutional email, or enter the 6-digit code.'
+          );
+        }
+      }, 2500);
     }
 
-    processConfirmation();
+    evaluateIncomingState();
 
     return () => {
       isMounted = false;
       urlSubscription?.remove();
+      if (timeoutTimer) clearTimeout(timeoutTimer);
     };
-  }, [handleAuthCallback, params, router]);
+  }, [
+    navigateAfterSuccess,
+    params.access_token,
+    params.code,
+    params.error,
+    params.error_code,
+    params.error_description,
+    params.refresh_token,
+    processAuthPayload,
+    status,
+  ]);
 
   const handleResend = async () => {
-    if (resendCooldown > 0) return;
+    if (resendCooldown > 0 || storeLoading) return;
     setResendSuccess(false);
-    const res = await resendConfirmation(pendingEmail);
+
+    const emailToUse = pendingEmail || (params.email as string);
+    if (!emailToUse) {
+      router.replace('/(auth)/verify-email');
+      return;
+    }
+
+    const res = await resendConfirmation(emailToUse);
     if (res.success) {
       resetCooldown(60);
       setResendSuccess(true);
@@ -248,6 +330,7 @@ export default function AuthConfirmScreen() {
             <Text style={styles.cardTitle}>
               {isExpired ? 'LINK EXPIRED' : 'VERIFICATION FAILED'}
             </Text>
+
             <Text style={styles.cardSubtitle}>
               {errorMessage || 'This verification link is invalid or has already been used.'}
             </Text>
