@@ -416,14 +416,19 @@
         var trimmed = targetStr.trim();
 
         // Standalone builds custom scheme
-        if (trimmed === 'gang://auth/confirm' || trimmed === 'gang:///auth/confirm') {
+        if (
+          trimmed === 'gang://auth/confirm' ||
+          trimmed === 'gang:///auth/confirm' ||
+          trimmed === 'gang://auth/confirm/' ||
+          trimmed === 'gang:///auth/confirm/'
+        ) {
           return true;
         }
 
         // Expo Go development scheme: exp:// or exps://
         // Host: IP, localhost, or Expo direct tunnel (e.g. u.exp.direct)
-        // Path: must strictly end with /auth/confirm or /--/auth/confirm
-        var expRegex = /^exps?:\/\/[a-zA-Z0-9.-]+(?::\d+)?(?:\/--)?\/auth\/confirm$/;
+        // Path: must strictly end with /auth/confirm or /--/auth/confirm (optional trailing slash)
+        var expRegex = /^exps?:\/\/[a-zA-Z0-9.-]+(?::\d+)?(?:\/--)?\/auth\/confirm\/?$/;
         return expRegex.test(trimmed);
       }
 

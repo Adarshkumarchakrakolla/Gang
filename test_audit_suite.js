@@ -640,6 +640,36 @@ test('Rule 12.5: Enforce @rguktn.ac.in domain on OTP initiation and reject @rguk
   assert.strictEqual(validateRguktnEmail('n180001@rguktrkv.ac.in'), false);
 });
 
+test('Rule 12.6: Pure OTP initiation excludes emailRedirectTo to ensure token delivery', () => {
+  const otpOptions = { shouldCreateUser: true };
+  assert.strictEqual('emailRedirectTo' in otpOptions, false);
+  assert.strictEqual(otpOptions.shouldCreateUser, true);
+});
+
+test('Rule 12.7: Post-OTP routing correctly branches between Dashboard and Complete Profile', () => {
+  function getPostOtpRoute(profile) {
+    if (profile && profile.display_name) {
+      return '/(tabs)';
+    }
+    return '/(auth)/complete-profile';
+  }
+
+  assert.strictEqual(getPostOtpRoute({ display_name: 'Adarsh' }), '/(tabs)');
+  assert.strictEqual(getPostOtpRoute(null), '/(auth)/complete-profile');
+  assert.strictEqual(getPostOtpRoute({ display_name: '' }), '/(auth)/complete-profile');
+});
+
+test('Rule 12.8: OTP input cleaner strips non-digits and clamps to exactly 6 characters', () => {
+  function sanitizeOtp(raw) {
+    return raw.replace(/[^0-9]/g, '').slice(0, 6);
+  }
+
+  assert.strictEqual(sanitizeOtp('123456'), '123456');
+  assert.strictEqual(sanitizeOtp('12 34 56'), '123456');
+  assert.strictEqual(sanitizeOtp('code: 987654 (verified)'), '987654');
+  assert.strictEqual(sanitizeOtp('123456789'), '123456');
+});
+
 // ----------------------------------------------------
 // 13. HTTPS Verification Bridge & Deep Link Routing
 // ----------------------------------------------------

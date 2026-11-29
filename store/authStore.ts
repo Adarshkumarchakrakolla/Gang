@@ -3,7 +3,7 @@ import { Session, User } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { Profile } from '../types/database';
-import { getAuthRedirectUrl, parseAuthUrl } from '../lib/authDeepLink';
+import { parseAuthUrl } from '../lib/authDeepLink';
 
 export const RGUKT_EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@rguktn\.ac\.in$/;
 
@@ -32,7 +32,7 @@ interface AuthState {
   decrementCooldown: () => void;
   resetCooldown: (seconds?: number) => void;
   sendOtp: (email: string) => Promise<{ success: boolean; error?: string }>;
-  verifyOtp: (email: string, token: string) => Promise<{ success: boolean; error?: string }>;
+  verifyOtp: (email: string, token: string) => Promise<{ success: boolean; profile?: Profile | null; error?: string }>;
   handleAuthCallback: (url: string) => Promise<{ success: boolean; error?: string; isExpired?: boolean }>;
   resendConfirmation: (email?: string) => Promise<{ success: boolean; error?: string }>;
   fetchProfile: (userId: string) => Promise<Profile | null>;
@@ -47,6 +47,14 @@ interface AuthState {
   updateProfile: (data: Partial<Profile>) => Promise<{ success: boolean; profile?: Profile; error?: string }>;
   signOut: () => Promise<void>;
   initializeAuth: () => Promise<void>;
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs = 15000, errorMsg = 'Network request timed out'): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(errorMsg)), timeoutMs);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timer));
 }
 
 let activeAuthCallbackPromise: Promise<{ success: boolean; error?: string; isExpired?: boolean }> | null = null;
@@ -104,16 +112,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ isLoading: true, error: null });
 
     try {
-      // Dynamic HTTPS verification bridge redirect to solve Android Chrome 302 blocking
-      const redirectUrl = getAuthRedirectUrl();
-
-      const { error } = await supabase.auth.signInWithOtp({
-        email: cleanEmail,
-        options: {
-          emailRedirectTo: redirectUrl,
-          shouldCreateUser: true,
-        },
-      });
+      // Pure 6-digit OTP verification: no emailRedirectTo or bridge dependency
+      const { error } = await withTimeout(
+        supabase.auth.signInWithOtp({
+          email: cleanEmail,
+          options: {
+            shouldCreateUser: true,
+          },
+        }),
+        15000,
+        'Request timed out. Please check your network connection.'
+      );
 
       if (error) {
         set({ isLoading: false, error: error.message });
@@ -128,7 +137,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
       return { success: true };
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to send verification link';
+      const msg = err instanceof Error ? err.message : 'Failed to send verification code';
       set({ isLoading: false, error: msg });
       return { success: false, error: msg };
     }
@@ -136,13 +145,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   resendConfirmation: async (email?: string) => {
     if (get().resendCooldown > 0) {
-      const cooldownMsg = `Please wait ${get().resendCooldown}s before requesting a new link.`;
+      const cooldownMsg = `Please wait ${get().resendCooldown}s before requesting a new code.`;
       return { success: false, error: cooldownMsg };
     }
 
     const target = email || get().pendingEmail;
     if (!target) {
-      return { success: false, error: 'No email address specified to resend confirmation.' };
+      return { success: false, error: 'No email address specified to resend code.' };
     }
     return get().sendOtp(target);
   },
@@ -170,11 +179,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ isLoading: true, error: null });
 
     try {
-      const { data, error } = await supabase.auth.verifyOtp({
-        email: cleanEmail,
-        token: cleanToken,
-        type: 'email',
-      });
+      const { data, error } = await withTimeout(
+        supabase.auth.verifyOtp({
+          email: cleanEmail,
+          token: cleanToken,
+          type: 'email',
+        }),
+        15000,
+        'Verification timed out. Please check your network connection.'
+      );
 
       if (error || !data.user) {
         let errorMsg = error?.message || 'Invalid or expired verification code.';
@@ -200,8 +213,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         error: null,
       });
 
-      await get().fetchProfile(data.user.id);
-      return { success: true };
+      const profile = await get().fetchProfile(data.user.id);
+      return { success: true, profile };
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Verification failed';
       set({ isLoading: false, error: msg });
@@ -245,10 +258,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // Implicit flow tokens
         if (parsed.type === 'tokens' && parsed.accessToken && parsed.refreshToken) {
           console.log('[AuthStore] Stage: SESSION_EXCHANGING, method: tokens');
-          const { data, error } = await supabase.auth.setSession({
-            access_token: parsed.accessToken,
-            refresh_token: parsed.refreshToken,
-          });
+          const { data, error } = await withTimeout(
+            supabase.auth.setSession({
+              access_token: parsed.accessToken,
+              refresh_token: parsed.refreshToken,
+            }),
+            15000,
+            'Session establishment timed out. Please check your network connection.'
+          );
 
           if (error || !data.user) {
             const errorMsg = error?.message || 'Failed to establish session from confirmation tokens.';
@@ -280,7 +297,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           }
 
           console.log('[AuthStore] Stage: SESSION_EXCHANGING, method: pkce_code');
-          const { data, error } = await supabase.auth.exchangeCodeForSession(parsed.code);
+          const { data, error } = await withTimeout(
+            supabase.auth.exchangeCodeForSession(parsed.code),
+            15000,
+            'Code exchange timed out. Please check your network connection.'
+          );
 
           if (error || !data.user) {
             let errorMsg = error?.message || 'Failed to exchange auth code for session.';

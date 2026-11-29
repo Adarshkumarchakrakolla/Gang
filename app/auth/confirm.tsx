@@ -209,15 +209,16 @@ export default function AuthConfirmScreen() {
       }
 
       // Stage 6: Grace-period fallback timer (ensures loading spinner NEVER hangs indefinitely)
+      // Checks !isProcessingRef.current so we never cancel an exchange legitimately in progress
       timeoutTimer = setTimeout(() => {
-        if (isMounted && !handledRef.current && status === 'verifying') {
-          console.log('[AuthConfirm] Grace period elapsed without auth payload, transitioning to error');
+        if (isMounted && !handledRef.current && !isProcessingRef.current) {
+          console.log('[AuthConfirm] Grace period elapsed without incoming auth payload, displaying guidance');
           setStatus('error');
           setErrorMessage(
             'No confirmation link or code detected. Please tap the verification link sent to your institutional email, or enter the 6-digit code.'
           );
         }
-      }, 2500);
+      }, 3500);
     }
 
     evaluateIncomingState();
@@ -236,7 +237,6 @@ export default function AuthConfirmScreen() {
     params.error_description,
     params.refresh_token,
     processAuthPayload,
-    status,
   ]);
 
   const handleResend = async () => {

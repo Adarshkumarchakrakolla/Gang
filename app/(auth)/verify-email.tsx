@@ -104,7 +104,7 @@ export default function VerifyEmailScreen() {
 
           {/* Submit Button */}
           <RetroButton
-            title="SEND VERIFICATION LINK →"
+            title="SEND OTP →"
             onPress={handleVerify}
             loading={isLoading}
             style={styles.submitButton}
