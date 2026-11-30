@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { GangApplication, ApplicationStatus } from '../types/database';
 import { VibeQuestion } from '../types/questionnaire';
+import { getFriendlyErrorMessage } from '../lib/networkErrors';
 
 export interface VibeAnswers {
   [questionId: string]: string;
@@ -135,7 +136,7 @@ export const useApplicationStore = create<ApplicationState>((set, get) => ({
       });
 
       if (rpcError || !rpcData?.application_id) {
-        const errorMsg = rpcError?.message || rpcData?.reason || 'Vibe check submission failed server validation.';
+        const errorMsg = getFriendlyErrorMessage(rpcError, rpcData?.reason || 'Vibe check submission failed server validation.');
         set({ isLoading: false, error: errorMsg });
         return { success: false, error: errorMsg };
       }
@@ -144,7 +145,7 @@ export const useApplicationStore = create<ApplicationState>((set, get) => ({
       await get().fetchMyApplications(applicantId);
       return { success: true, applicationId: rpcData.application_id };
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to submit vibe check';
+      const msg = getFriendlyErrorMessage(err, 'Failed to submit vibe check. Please check your network connection.');
       set({ isLoading: false, error: msg });
       return { success: false, error: msg };
     }

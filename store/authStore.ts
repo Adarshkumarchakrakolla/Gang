@@ -4,6 +4,7 @@ import * as Linking from 'expo-linking';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { Profile } from '../types/database';
 import { parseAuthUrl } from '../lib/authDeepLink';
+import { getFriendlyErrorMessage, isNetworkOrDnsError } from '../lib/networkErrors';
 
 export const RGUKT_EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@rguktn\.ac\.in$/;
 
@@ -31,8 +32,8 @@ interface AuthState {
   setError: (error: string | null) => void;
   decrementCooldown: () => void;
   resetCooldown: (seconds?: number) => void;
-  sendOtp: (email: string) => Promise<{ success: boolean; error?: string }>;
-  verifyOtp: (email: string, token: string) => Promise<{ success: boolean; profile?: Profile | null; error?: string }>;
+  sendOtp: (email: string) => Promise<{ success: boolean; error?: string; isNetworkIssue?: boolean }>;
+  verifyOtp: (email: string, token: string) => Promise<{ success: boolean; profile?: Profile | null; error?: string; isNetworkIssue?: boolean }>;
   handleAuthCallback: (url: string) => Promise<{ success: boolean; error?: string; isExpired?: boolean }>;
   resendConfirmation: (email?: string) => Promise<{ success: boolean; error?: string }>;
   fetchProfile: (userId: string) => Promise<Profile | null>;
@@ -49,7 +50,7 @@ interface AuthState {
   initializeAuth: () => Promise<void>;
 }
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs = 15000, errorMsg = 'Network request timed out'): Promise<T> {
+function withTimeout<T>(promise: Promise<T>, timeoutMs = 20000, errorMsg = 'Network request timed out'): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
   const timeoutPromise = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(errorMsg)), timeoutMs);
@@ -104,7 +105,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
 
     if (!isSupabaseConfigured()) {
-      const err = 'Supabase credentials are not configured in your environment.';
+      const err = 'Campus server connection is not configured in your environment.';
       set({ error: err });
       return { success: false, error: err };
     }
@@ -120,13 +121,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             shouldCreateUser: true,
           },
         }),
-        15000,
+        20000,
         'Request timed out. Please check your network connection.'
       );
 
       if (error) {
-        set({ isLoading: false, error: error.message });
-        return { success: false, error: error.message };
+        const friendly = getFriendlyErrorMessage(error, 'Failed to send verification code.');
+        const isNetwork = isNetworkOrDnsError(error);
+        set({ isLoading: false, error: friendly });
+        return { success: false, error: friendly, isNetworkIssue: isNetwork };
       }
 
       set({
@@ -137,9 +140,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
       return { success: true };
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to send verification code';
-      set({ isLoading: false, error: msg });
-      return { success: false, error: msg };
+      const friendly = getFriendlyErrorMessage(err, 'Failed to send verification code. Please check your network connection.');
+      const isNetwork = isNetworkOrDnsError(err);
+      set({ isLoading: false, error: friendly });
+      return { success: false, error: friendly, isNetworkIssue: isNetwork };
     }
   },
 
@@ -171,7 +175,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
 
     if (!isSupabaseConfigured()) {
-      const err = 'Supabase credentials are not configured in your environment.';
+      const err = 'Campus server connection is not configured in your environment.';
       set({ error: err });
       return { success: false, error: err };
     }
@@ -185,24 +189,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           token: cleanToken,
           type: 'email',
         }),
-        15000,
+        20000,
         'Verification timed out. Please check your network connection.'
       );
 
       if (error || !data.user) {
-        let errorMsg = error?.message || 'Invalid or expired verification code.';
-        const lower = errorMsg.toLowerCase();
-        if (lower.includes('expired')) {
-          errorMsg = 'This 6-digit code has expired. Please tap "Resend Code" to get a fresh code.';
-        } else if (
-          lower.includes('invalid') ||
-          lower.includes('incorrect') ||
-          lower.includes('token')
-        ) {
-          errorMsg = 'Incorrect 6-digit code. Please check your email and try again.';
-        }
-        set({ isLoading: false, error: errorMsg });
-        return { success: false, error: errorMsg };
+        const friendly = getFriendlyErrorMessage(error, 'Invalid or expired verification code.');
+        const isNetwork = isNetworkOrDnsError(error);
+        set({ isLoading: false, error: friendly });
+        return { success: false, error: friendly, isNetworkIssue: isNetwork };
       }
 
       set({
@@ -216,22 +211,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const profile = await get().fetchProfile(data.user.id);
       return { success: true, profile };
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Verification failed';
-      set({ isLoading: false, error: msg });
-      return { success: false, error: msg };
+      const friendly = getFriendlyErrorMessage(err, 'Verification failed. Please check your network connection and try again.');
+      const isNetwork = isNetworkOrDnsError(err);
+      set({ isLoading: false, error: friendly });
+      return { success: false, error: friendly, isNetworkIssue: isNetwork };
     }
   },
 
   handleAuthCallback: async (urlStr: string) => {
     // 1. If user already authenticated and this is not an error callback, return success
     if (get().session?.user && !urlStr.includes('error=')) {
-      console.log('[AuthStore] Stage: SESSION_ALREADY_ACTIVE');
       return { success: true };
     }
 
     // 2. Prevent duplicate concurrent exchanges
     if (activeAuthCallbackPromise) {
-      console.log('[AuthStore] Concurrency guard: awaiting in-flight auth exchange promise');
       return activeAuthCallbackPromise;
     }
 
@@ -239,42 +233,37 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ isLoading: true, error: null });
 
       if (!isSupabaseConfigured()) {
-        const err = 'Supabase credentials are not configured in your environment.';
+        const err = 'Campus server connection is not configured in your environment.';
         set({ isLoading: false, error: err });
         return { success: false, error: err };
       }
 
       try {
         const parsed = parseAuthUrl(urlStr);
-        console.log('[AuthStore] Stage: URL_PARSED, payloadType:', parsed.type);
 
         if (parsed.type === 'error') {
           const errorMsg = parsed.errorDescription || 'Authentication failed or link is invalid.';
-          console.warn('[AuthStore] Stage: EXCHANGE_ERROR, code:', parsed.errorCode);
           set({ isLoading: false, error: errorMsg });
           return { success: false, error: errorMsg, isExpired: parsed.isExpired };
         }
 
         // Implicit flow tokens
         if (parsed.type === 'tokens' && parsed.accessToken && parsed.refreshToken) {
-          console.log('[AuthStore] Stage: SESSION_EXCHANGING, method: tokens');
           const { data, error } = await withTimeout(
             supabase.auth.setSession({
               access_token: parsed.accessToken,
               refresh_token: parsed.refreshToken,
             }),
-            15000,
+            20000,
             'Session establishment timed out. Please check your network connection.'
           );
 
           if (error || !data.user) {
-            const errorMsg = error?.message || 'Failed to establish session from confirmation tokens.';
-            console.warn('[AuthStore] Stage: EXCHANGE_ERROR, reason: setSession failed');
+            const errorMsg = getFriendlyErrorMessage(error, 'Failed to establish session from confirmation tokens.');
             set({ isLoading: false, error: errorMsg });
             return { success: false, error: errorMsg };
           }
 
-          console.log('[AuthStore] Stage: SESSION_CONFIRMED, method: tokens, userId:', data.user.id);
           set({
             user: data.user,
             session: data.session,
@@ -289,17 +278,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
         // PKCE flow authorization code
         if (parsed.type === 'code' && parsed.code) {
-          // If this exact code was already exchanged by this app instance and session is active
           if (lastExchangedCode === parsed.code && get().session?.user) {
-            console.log('[AuthStore] Stage: CODE_ALREADY_EXCHANGED, skipping duplicate');
             set({ isLoading: false });
             return { success: true };
           }
 
-          console.log('[AuthStore] Stage: SESSION_EXCHANGING, method: pkce_code');
           const { data, error } = await withTimeout(
             supabase.auth.exchangeCodeForSession(parsed.code),
-            15000,
+            20000,
             'Code exchange timed out. Please check your network connection.'
           );
 
@@ -314,15 +300,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             if (isVerifierMissing) {
               errorMsg =
                 'This confirmation link was opened from a different browser or session. Please enter the 6-digit code sent to your email, or request a fresh link on this device.';
+            } else {
+              errorMsg = getFriendlyErrorMessage(error, errorMsg);
             }
 
-            console.warn('[AuthStore] Stage: EXCHANGE_ERROR, reason: exchangeCodeForSession failed');
             set({ isLoading: false, error: errorMsg });
             return { success: false, error: errorMsg };
           }
 
           lastExchangedCode = parsed.code;
-          console.log('[AuthStore] Stage: SESSION_CONFIRMED, method: pkce, userId:', data.user.id);
 
           set({
             user: data.user,
@@ -341,7 +327,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           data: { session },
         } = await supabase.auth.getSession();
         if (session?.user) {
-          console.log('[AuthStore] Stage: SESSION_RECOVERED_FROM_CLIENT, userId:', session.user.id);
           set({
             user: session.user,
             session,
@@ -354,13 +339,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
 
         const unknownErr =
-          'No confirmation parameters found in link. Please click the verification link in your email.';
-        console.warn('[AuthStore] Stage: EXCHANGE_ERROR, reason: unknown_parameters');
+          'No confirmation parameters found in link. Please enter the 6-digit code sent to your email.';
         set({ isLoading: false, error: unknownErr });
         return { success: false, error: unknownErr };
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Error processing confirmation link';
-        console.warn('[AuthStore] Stage: UNCAUGHT_EXCHANGE_ERROR');
+        const msg = getFriendlyErrorMessage(err, 'Error processing confirmation link.');
         set({ isLoading: false, error: msg });
         return { success: false, error: msg };
       } finally {
@@ -384,7 +367,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         .maybeSingle();
 
       if (error) {
-        console.warn('Error fetching profile:', error.message);
         return null;
       }
 
@@ -393,8 +375,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return data as Profile;
       }
       return null;
-    } catch (err) {
-      console.warn('Unexpected error in fetchProfile:', err);
+    } catch {
       return null;
     }
   },
@@ -456,16 +437,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         .single();
 
       if (error) {
-        set({ isLoading: false, error: error.message });
-        return { success: false, error: error.message };
+        const friendly = getFriendlyErrorMessage(error, 'Failed to save profile. Please check your connection.');
+        set({ isLoading: false, error: friendly });
+        return { success: false, error: friendly };
       }
 
       set({ profile: data as Profile, isLoading: false, error: null });
       return { success: true, profile: data as Profile };
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to save profile';
-      set({ isLoading: false, error: msg });
-      return { success: false, error: msg };
+      const friendly = getFriendlyErrorMessage(err, 'Failed to save profile. Please try again.');
+      set({ isLoading: false, error: friendly });
+      return { success: false, error: friendly };
     }
   },
 
@@ -488,23 +470,24 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (isSupabaseConfigured()) {
         const { error } = await supabase.from('profiles').update(data).eq('id', updated.id);
         if (error) {
-          set({ isLoading: false, error: error.message });
-          return { success: false, error: error.message };
+          const friendly = getFriendlyErrorMessage(error, 'Failed to update profile.');
+          set({ isLoading: false, error: friendly });
+          return { success: false, error: friendly };
         }
       }
       set({ profile: updated, isLoading: false });
       return { success: true, profile: updated };
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to update profile';
-      set({ isLoading: false, error: msg });
-      return { success: false, error: msg };
+      const friendly = getFriendlyErrorMessage(err, 'Failed to update profile.');
+      set({ isLoading: false, error: friendly });
+      return { success: false, error: friendly };
     }
   },
 
   signOut: async () => {
     set({ isLoading: true });
     if (isSupabaseConfigured()) {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut().catch(() => {});
     }
     set({
       user: null,
@@ -564,7 +547,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
       });
     } catch (err) {
-      console.warn('Error during initializeAuth:', err);
+      console.warn('Notice during initializeAuth:', err);
     } finally {
       set({ isInitialized: true });
     }

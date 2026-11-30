@@ -919,6 +919,279 @@ test('Rule 14.5: Storage persistence preserves target across email client naviga
   assert.strictEqual(resolved, 'exp://192.168.1.55:8081/--/auth/confirm');
 });
 
+// ----------------------------------------------------
+// 15. Network Resilience & Supabase Connection Error Classification
+// ----------------------------------------------------
+const ZERO_WIDTH_REGEX = /[\u200B-\u200D\uFEFF]/g;
+
+function sanitizeStringHelper(val) {
+  if (!val) return '';
+  return val.replace(ZERO_WIDTH_REGEX, '').trim();
+}
+
+function extractProjectRefHelper(url) {
+  try {
+    const parsed = new URL(url);
+    const hostParts = parsed.hostname.split('.');
+    if (hostParts.length >= 3 && hostParts[1] === 'supabase' && hostParts[2] === 'co') {
+      return hostParts[0];
+    }
+    return parsed.hostname;
+  } catch {
+    return 'unknown';
+  }
+}
+
+function validateSupabaseConfigHelper() {
+  const rawUrl = sanitizeStringHelper(process.env.EXPO_PUBLIC_SUPABASE_URL);
+  const rawKey = sanitizeStringHelper(process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY);
+
+  if (!rawUrl || !rawKey) {
+    return {
+      isConfigured: false,
+      url: 'https://unconfigured-gang.invalid',
+      anonKey: 'unconfigured-key',
+      projectRef: 'unconfigured',
+      errorMessage: 'Supabase URL or Anon Key is missing from your environment (.env file).',
+    };
+  }
+
+  if (rawUrl.includes('placeholder.supabase.co') || rawKey.includes('placeholder-anon-key')) {
+    return {
+      isConfigured: false,
+      url: rawUrl,
+      anonKey: rawKey,
+      projectRef: extractProjectRefHelper(rawUrl),
+      errorMessage: 'Supabase credentials in .env are still set to placeholder values.',
+    };
+  }
+
+  const cleanUrl = rawUrl.replace(/\/+$/, '');
+  if (!cleanUrl.startsWith('https://') && !cleanUrl.startsWith('http://localhost') && !cleanUrl.startsWith('http://127.0.0.1')) {
+    return {
+      isConfigured: false,
+      url: cleanUrl,
+      anonKey: rawKey,
+      projectRef: extractProjectRefHelper(cleanUrl),
+      errorMessage: 'Invalid Supabase URL scheme: URL must begin with https://',
+    };
+  }
+
+  return {
+    isConfigured: true,
+    url: cleanUrl,
+    anonKey: rawKey,
+    projectRef: extractProjectRefHelper(cleanUrl),
+  };
+}
+
+function classifyNetworkErrorHelper(error) {
+  if (!error) {
+    return {
+      category: 'UNKNOWN',
+      userMessage: 'An unexpected error occurred. Please try again.',
+      isTransient: false,
+      isNetworkIssue: false,
+    };
+  }
+
+  const rawMessage = error instanceof Error 
+    ? error.message 
+    : typeof error === 'string' 
+    ? error 
+    : JSON.stringify(error);
+
+  const lower = rawMessage.toLowerCase();
+
+  if (
+    lower.includes('unknownhostexception') ||
+    lower.includes('no address associated with hostname') ||
+    lower.includes('unable to resolve host') ||
+    lower.includes('enotfound') ||
+    lower.includes('eai_again') ||
+    lower.includes('dns')
+  ) {
+    return {
+      category: 'DNS_FAILURE',
+      userMessage: 'Unable to reach campus servers. Please check your mobile data or Wi-Fi connection and try again.',
+      isTransient: true,
+      isNetworkIssue: true,
+    };
+  }
+
+  if (
+    lower.includes('network request failed') ||
+    lower.includes('failed to connect') ||
+    lower.includes('connection refused') ||
+    lower.includes('econnrefused') ||
+    lower.includes('econnreset') ||
+    lower.includes('enetunreach') ||
+    lower.includes('offline')
+  ) {
+    return {
+      category: 'OFFLINE',
+      userMessage: 'No internet connection. Please verify your mobile data or hotspot connection and retry.',
+      isTransient: true,
+      isNetworkIssue: true,
+    };
+  }
+
+  if (
+    lower.includes('timeout') ||
+    lower.includes('timed out') ||
+    lower.includes('etimedout') ||
+    lower.includes('aborterror')
+  ) {
+    return {
+      category: 'TIMEOUT',
+      userMessage: 'Server response timed out. Please check your connection speed and try again.',
+      isTransient: true,
+      isNetworkIssue: true,
+    };
+  }
+
+  if (
+    lower.includes('rate limit') ||
+    lower.includes('too many requests') ||
+    lower.includes('over_email_send_rate_limit') ||
+    lower.includes('429')
+  ) {
+    return {
+      category: 'RATE_LIMITED',
+      userMessage: 'Too many requests in a short period. Please wait 60 seconds before requesting another code.',
+      isTransient: true,
+      isNetworkIssue: false,
+    };
+  }
+
+  if (
+    lower.includes('token has expired') ||
+    lower.includes('otp has expired') ||
+    lower.includes('expired')
+  ) {
+    return {
+      category: 'EXPIRED_OTP',
+      userMessage: 'This 6-digit verification code has expired. Tap "Resend Code" to get a fresh code.',
+      isTransient: false,
+      isNetworkIssue: false,
+    };
+  }
+
+  if (
+    lower.includes('invalid token') ||
+    lower.includes('token is invalid') ||
+    lower.includes('incorrect') ||
+    lower.includes('bad token') ||
+    (lower.includes('token') && lower.includes('invalid'))
+  ) {
+    return {
+      category: 'INVALID_OTP',
+      userMessage: 'Invalid 6-digit code. Please verify the code sent to your @rguktn.ac.in email.',
+      isTransient: false,
+      isNetworkIssue: false,
+    };
+  }
+
+  if (lower.includes('rguktn.ac.in') || lower.includes('domain')) {
+    return {
+      category: 'DOMAIN_RESTRICTION',
+      userMessage: 'Access restricted: Strictly only @rguktn.ac.in institutional emails are permitted.',
+      isTransient: false,
+      isNetworkIssue: false,
+    };
+  }
+
+  return {
+    category: 'UNKNOWN',
+    userMessage: rawMessage.length < 120 && !rawMessage.includes('http') && !rawMessage.includes('supabase')
+      ? rawMessage
+      : 'Something went wrong. Please check your connection and try again.',
+    isTransient: false,
+    isNetworkIssue: false,
+  };
+}
+
+function isNetworkOrDnsErrorHelper(error) {
+  if (!error) return false;
+  const classified = classifyNetworkErrorHelper(error);
+  return classified.isNetworkIssue;
+}
+
+test('Rule 15.1: Classify UnknownHostException as DNS_FAILURE without leaking host to user', () => {
+  const rawAndroidError = new Error('fetch failed: java.net.UnknownHostException: Unable to resolve host "dyhiheurehrkrfjftojy.supabase.co": No address associated with hostname');
+  const classified = classifyNetworkErrorHelper(rawAndroidError);
+  assert.strictEqual(classified.category, 'DNS_FAILURE');
+  assert.strictEqual(classified.isNetworkIssue, true);
+  assert.strictEqual(classified.isTransient, true);
+  assert.strictEqual(classified.userMessage.includes('supabase.co'), false);
+  assert.strictEqual(classified.userMessage.includes('UnknownHostException'), false);
+  assert.ok(classified.userMessage.includes('Unable to reach campus servers'));
+});
+
+test('Rule 15.2: Classify offline / connection refused errors cleanly', () => {
+  const offlineErr = new Error('TypeError: Network request failed (ECONNREFUSED)');
+  const classified = classifyNetworkErrorHelper(offlineErr);
+  assert.strictEqual(classified.category, 'OFFLINE');
+  assert.strictEqual(classified.isNetworkIssue, true);
+  assert.ok(classified.userMessage.includes('No internet connection'));
+});
+
+test('Rule 15.3: Classify request timeout errors cleanly', () => {
+  const timeoutErr = new Error('Network request timed out');
+  const classified = classifyNetworkErrorHelper(timeoutErr);
+  assert.strictEqual(classified.category, 'TIMEOUT');
+  assert.strictEqual(classified.isNetworkIssue, true);
+  assert.ok(classified.userMessage.includes('timed out'));
+});
+
+test('Rule 15.4: Classify rate limit (429) errors cleanly', () => {
+  const rateLimitErr = new Error('over_email_send_rate_limit: rate limit exceeded');
+  const classified = classifyNetworkErrorHelper(rateLimitErr);
+  assert.strictEqual(classified.category, 'RATE_LIMITED');
+  assert.strictEqual(classified.isNetworkIssue, false);
+  assert.ok(classified.userMessage.includes('Too many requests'));
+});
+
+test('Rule 15.5: Differentiate network issues from credential errors', () => {
+  const netErr = new Error('java.net.UnknownHostException: Unable to resolve host');
+  const otpErr = new Error('Token has expired or is invalid');
+
+  assert.strictEqual(isNetworkOrDnsErrorHelper(netErr), true);
+  assert.strictEqual(isNetworkOrDnsErrorHelper(otpErr), false);
+
+  const otpClassified = classifyNetworkErrorHelper(otpErr);
+  assert.strictEqual(otpClassified.category, 'EXPIRED_OTP');
+  assert.ok(otpClassified.userMessage.includes('expired'));
+});
+
+test('Rule 15.6: validateSupabaseConfig cleans zero-width characters and validates URL', () => {
+  const origUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const origKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+
+  process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://dyhiheurehrkrfjftojy.supabase.co/\u200B';
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = 'sb_publishable_test_key\uFEFF';
+
+  const config = validateSupabaseConfigHelper();
+  assert.strictEqual(config.isConfigured, true);
+  assert.strictEqual(config.url, 'https://dyhiheurehrkrfjftojy.supabase.co');
+  assert.strictEqual(config.anonKey, 'sb_publishable_test_key');
+  assert.strictEqual(config.projectRef, 'dyhiheurehrkrfjftojy');
+
+  process.env.EXPO_PUBLIC_SUPABASE_URL = origUrl;
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = origKey;
+});
+
+test('Rule 15.7: validateSupabaseConfig rejects unconfigured placeholders', () => {
+  const origUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://placeholder.supabase.co';
+
+  const config = validateSupabaseConfigHelper();
+  assert.strictEqual(config.isConfigured, false);
+  assert.ok(config.errorMessage.includes('placeholder'));
+
+  process.env.EXPO_PUBLIC_SUPABASE_URL = origUrl;
+});
+
 
 
 console.log('\n====================================================');

@@ -3,6 +3,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { Gang, GangMember, GangApplication } from '../types/database';
 import { VibeQuestion, DEFAULT_VIBE_QUESTIONS } from '../types/questionnaire';
 import { useAuthStore } from './authStore';
+import { getFriendlyErrorMessage } from '../lib/networkErrors';
 
 export interface GangWithMatch extends Gang {
   matchPercentage: number;
@@ -389,8 +390,9 @@ export const useGangStore = create<GangState>((set, get) => ({
       });
 
       if (createError || !createdGangId) {
-        set({ isLoading: false, error: createError?.message || 'Failed to create gang' });
-        return { success: false, error: createError?.message || 'Failed to create gang' };
+        const friendly = getFriendlyErrorMessage(createError, 'Failed to create gang');
+        set({ isLoading: false, error: friendly });
+        return { success: false, error: friendly };
       }
 
       await get().fetchGangs();
@@ -398,9 +400,9 @@ export const useGangStore = create<GangState>((set, get) => ({
       set({ activeGang: createdGang || null, isLoading: false });
       return { success: true, gangId: createdGangId };
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error creating gang';
-      set({ isLoading: false, error: msg });
-      return { success: false, error: msg };
+      const friendly = getFriendlyErrorMessage(err, 'Failed to create gang. Please check your connection.');
+      set({ isLoading: false, error: friendly });
+      return { success: false, error: friendly };
     }
   },
 }));
