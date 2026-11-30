@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/theme';
 import { RetroButton } from '../../components/RetroButton';
+import { useAuthStore } from '../../store/authStore';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 
 interface NotificationItem {
   id: string;
@@ -25,63 +27,137 @@ interface NotificationItem {
   iconColor: string;
 }
 
-const INITIAL_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: 'notif-1',
-    type: 'gang',
-    title: 'Mutual Approval Alert!',
-    body: '5 of 6 members voted YES on your application for Midnight Coders! 83% threshold achieved.',
-    time: '5m ago',
-    isRead: false,
-    route: '/chat/mutual-approval?gangId=g-1',
-    icon: 'checkmark-circle',
-    iconBg: '#D1FAE5',
-    iconColor: '#065F46',
-  },
-  {
-    id: 'notif-2',
-    type: 'gang',
-    title: 'New Anonymous Message',
-    body: 'User_M7: "Excited to meet our shortlisted candidates! Loved your answers."',
-    time: '24m ago',
-    isRead: false,
-    route: '/chat/g-1',
-    icon: 'chatbubble',
-    iconBg: '#FEF3C7',
-    iconColor: '#B45309',
-  },
-  {
-    id: 'notif-3',
-    type: 'matches',
-    title: 'Meetup Location Decided',
-    body: 'Midnight Coders meetup set for RGUKT Central Cafeteria (Beside SAC Ground) at 5:30 PM.',
-    time: '1h ago',
-    isRead: true,
-    route: '/meetup?gangId=g-1',
-    icon: 'location',
-    iconBg: '#DBEAFE',
-    iconColor: '#1E40AF',
-  },
-  {
-    id: 'notif-4',
-    type: 'updates',
-    title: 'RGUKT Verification Confirmed',
-    body: 'Your @rguktn.ac.in credentials have been verified for the current academic session.',
-    time: 'Yesterday',
-    isRead: true,
-    route: '/(tabs)/profile',
-    icon: 'shield-checkmark',
-    iconBg: '#EDE9FE',
-    iconColor: '#6D28D9',
-  },
-];
-
 export default function NotificationsScreen() {
   const router = useRouter();
+  const { user, profile } = useAuthStore();
 
-  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [activeFilter, setActiveFilter] = useState<'all' | 'gang' | 'matches' | 'updates'>('all');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    let isCancelled = false;
+    async function loadRealNotifications() {
+      if (!isSupabaseConfigured() || !user) {
+        setNotifications([]);
+        return;
+      }
+
+      try {
+        const items: NotificationItem[] = [];
+
+        // 1. Check account verification notification
+        if (profile?.is_verified) {
+          items.push({
+            id: 'notif-verified',
+            type: 'updates',
+            title: 'RGUKT Verification Confirmed',
+            body: `Your @rguktn.ac.in credentials (${profile.university_email}) are confirmed. Welcome to campus!`,
+            time: 'Active',
+            isRead: true,
+            route: '/(tabs)/profile',
+            icon: 'shield-checkmark',
+            iconBg: '#EDE9FE',
+            iconColor: '#6D28D9',
+          });
+        }
+
+        // 2. Fetch real active applications
+        const { data: apps } = await supabase
+          .from('gang_applications')
+          .select('id, gang_id, status, submitted_at, gang:gangs(name)')
+          .eq('applicant_id', user.id)
+          .order('submitted_at', { ascending: false });
+
+        if (apps && apps.length > 0) {
+          apps.forEach((app: any) => {
+            const gangName = app.gang?.name || 'Gang';
+            if (app.status === 'SHORTLISTED' || app.status === 'CHAT_ACTIVE') {
+              items.push({
+                id: `notif-app-${app.id}`,
+                type: 'gang',
+                title: 'Shortlisted for Vibe Check!',
+                body: `Your Vibe Check for ${gangName} has been shortlisted. Enter the anonymous room to chat!`,
+                time: 'Recent',
+                isRead: false,
+                route: `/chat/${app.gang_id}`,
+                icon: 'chatbubble',
+                iconBg: '#FEF3C7',
+                iconColor: '#B45309',
+              });
+            } else if (app.status === 'VOTING_PENDING') {
+              items.push({
+                id: `notif-vote-${app.id}`,
+                type: 'gang',
+                title: 'Mutual Approval In Progress',
+                body: `Voting is underway for ${gangName}. Cast your confirmation vote!`,
+                time: 'Recent',
+                isRead: false,
+                route: `/chat/mutual-approval?gangId=${app.gang_id}`,
+                icon: 'checkmark-circle',
+                iconBg: '#D1FAE5',
+                iconColor: '#065F46',
+              });
+            } else if (app.status === 'ACCEPTED') {
+              items.push({
+                id: `notif-accepted-${app.id}`,
+                type: 'matches',
+                title: 'Gang Membership Confirmed!',
+                body: `Congratulations! Both parties mutually approved. Welcome to ${gangName}!`,
+                time: 'Recent',
+                isRead: false,
+                route: `/gang/welcome?gangId=${app.gang_id}`,
+                icon: 'sparkles',
+                iconBg: '#DBEAFE',
+                iconColor: '#1E40AF',
+              });
+            }
+          });
+        }
+
+        // 3. Fetch real active gang memberships
+        const { data: memberships } = await supabase
+          .from('gang_members')
+          .select('gang_id, role, joined_at, gang:gangs(name, status, expires_at)')
+          .eq('user_id', user.id)
+          .eq('membership_status', 'ACTIVE');
+
+        if (memberships && memberships.length > 0) {
+          memberships.forEach((m: any) => {
+            const gangName = m.gang?.name || 'Your Gang';
+            if (m.gang?.status === 'REVEALED') {
+              items.push({
+                id: `notif-revealed-${m.gang_id}`,
+                type: 'matches',
+                title: 'Identities Revealed & Meetup Ready',
+                body: `${gangName} identities are unlocked. Connect with your circle before the 24h timer expires!`,
+                time: 'Today',
+                isRead: false,
+                route: `/meetup?gangId=${m.gang_id}`,
+                icon: 'location',
+                iconBg: '#DBEAFE',
+                iconColor: '#1E40AF',
+              });
+            }
+          });
+        }
+
+        if (!isCancelled) {
+          setNotifications(items);
+        }
+      } catch {
+        if (!isCancelled) {
+          setNotifications([]);
+        }
+      }
+    }
+
+    loadRealNotifications();
+    return () => {
+      isCancelled = true;
+    };
+  }, [user, profile, refreshKey]);
 
   const filtered = notifications.filter((item) => {
     if (activeFilter === 'all') return true;
@@ -99,12 +175,10 @@ export default function NotificationsScreen() {
     setNotifications([]);
   };
 
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
     setIsRefreshing(true);
-    setTimeout(() => {
-      setNotifications(INITIAL_NOTIFICATIONS);
-      setIsRefreshing(false);
-    }, 600);
+    setRefreshKey((k) => k + 1);
+    setIsRefreshing(false);
   };
 
   return (
@@ -185,14 +259,14 @@ export default function NotificationsScreen() {
             ))}
           </View>
         ) : (
-          /* Screen 41: Empty / Refresh State */
+          /* Empty State */
           <View style={styles.emptyContainer}>
             <View style={styles.emptyIconCircle}>
               <Ionicons name="notifications-off-outline" size={36} color={COLORS.textSecondary} />
             </View>
             <Text style={styles.emptyTitle}>NO NOTIFICATIONS</Text>
             <Text style={styles.emptySubtitle}>
-              You are completely caught up! We will notify you when vibe checks, approvals, or gang messages arrive.
+              You are completely caught up! We will notify you when vibe checks, approvals, or gang updates arrive.
             </Text>
 
             <RetroButton
@@ -236,68 +310,67 @@ const styles = StyleSheet.create({
     ...SHADOWS.retro,
   },
   headerTitle: {
-    fontSize: TYPOGRAPHY.size.lg,
+    fontSize: TYPOGRAPHY.size.xl,
     fontWeight: '800',
     color: COLORS.textPrimary,
   },
   clearAllText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: COLORS.orange,
+    fontSize: TYPOGRAPHY.size.sm,
+    color: COLORS.textSecondary,
+    fontWeight: '700',
   },
   filterPillsContainer: {
-    backgroundColor: COLORS.surface,
-    borderBottomWidth: 1.5,
+    borderBottomWidth: BORDERS.width,
     borderBottomColor: BORDERS.color,
-    paddingVertical: 8,
+    backgroundColor: COLORS.surface,
   },
   filterPillsScroll: {
     paddingHorizontal: SPACING.md,
-    gap: 8,
+    paddingVertical: SPACING.sm,
+    gap: SPACING.xs,
   },
   filterPill: {
-    backgroundColor: COLORS.background,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: BORDERS.radius.full,
     borderWidth: 1.5,
     borderColor: BORDERS.color,
-    borderRadius: BORDERS.radius.full,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    backgroundColor: COLORS.background,
   },
   filterPillActive: {
     backgroundColor: COLORS.primary,
   },
   filterPillText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: COLORS.textPrimary,
+    fontSize: TYPOGRAPHY.size.xs,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
   },
   filterPillTextActive: {
-    fontWeight: '900',
+    color: COLORS.textPrimary,
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
     padding: SPACING.md,
-    paddingBottom: SPACING.xxl,
   },
   notificationsList: {
-    gap: 10,
+    gap: SPACING.sm,
   },
   notificationCard: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    padding: SPACING.md,
     backgroundColor: COLORS.surface,
-    borderWidth: 2,
+    borderWidth: BORDERS.width,
     borderColor: BORDERS.color,
     borderRadius: BORDERS.radius.md,
-    padding: SPACING.md,
-    position: 'relative',
     ...SHADOWS.retro,
   },
   unreadCard: {
-    backgroundColor: '#FFFDF0',
-    borderColor: '#D97706',
+    backgroundColor: '#FEFDF5',
+    borderLeftWidth: 4,
+    borderLeftColor: COLORS.primary,
   },
   iconCircle: {
     width: 36,
@@ -307,7 +380,7 @@ const styles = StyleSheet.create({
     borderColor: BORDERS.color,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
+    marginRight: SPACING.sm,
   },
   notifContent: {
     flex: 1,
@@ -316,22 +389,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   notifTitle: {
-    fontSize: 12,
+    fontSize: TYPOGRAPHY.size.sm,
     fontWeight: '800',
     color: COLORS.textPrimary,
     flex: 1,
-    marginRight: 6,
   },
   notifTime: {
     fontSize: 10,
-    color: COLORS.textSecondary,
+    color: COLORS.textMuted,
     fontWeight: '600',
+    marginLeft: 6,
   },
   notifBody: {
-    fontSize: 11,
+    fontSize: TYPOGRAPHY.size.xs,
     color: COLORS.textSecondary,
     lineHeight: 16,
   },
@@ -339,13 +412,14 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: COLORS.orange,
-    position: 'absolute',
-    top: 10,
-    right: 10,
+    backgroundColor: COLORS.primary,
+    borderWidth: 1,
+    borderColor: BORDERS.color,
+    marginLeft: SPACING.xs,
   },
   emptyContainer: {
     alignItems: 'center',
+    justifyContent: 'center',
     paddingVertical: SPACING.xxl,
     paddingHorizontal: SPACING.lg,
   },
@@ -353,9 +427,9 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: COLORS.surfaceDark,
-    borderWidth: BORDERS.width,
+    borderWidth: 2,
     borderColor: BORDERS.color,
+    backgroundColor: COLORS.surface,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: SPACING.md,
@@ -365,13 +439,12 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.size.lg,
     fontWeight: '900',
     color: COLORS.textPrimary,
-    letterSpacing: 0.5,
-    marginBottom: 6,
+    marginBottom: SPACING.xs,
   },
   emptySubtitle: {
-    fontSize: 12,
+    fontSize: TYPOGRAPHY.size.sm,
     color: COLORS.textSecondary,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 20,
   },
 });

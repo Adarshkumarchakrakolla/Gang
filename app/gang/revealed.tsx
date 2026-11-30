@@ -19,28 +19,43 @@ import { useGangStore } from '../../store/gangStore';
 export default function RevealedIdentitiesScreen() {
   const router = useRouter();
   const { gangId } = useLocalSearchParams();
-  const gId = (Array.isArray(gangId) ? gangId[0] : gangId) || 'g-1';
+  const gId = (Array.isArray(gangId) ? gangId[0] : gangId) || '';
 
-  const { gangs } = useGangStore();
-  const currentGang = gangs.find((g) => g.id === gId) || {
-    name: 'Midnight Coders',
-    id: gId,
-  };
+  const { gangs, fetchGangDetails } = useGangStore();
+  const [fetchedGang, setFetchedGang] = useState<any>(null);
+  const currentGang = gangs.find((g) => g.id === gId) || fetchedGang || null;
 
-  const { getMembers } = useMeetupStore();
+  const { fetchRevealedMembers, getMembers } = useMeetupStore();
   const members = getMembers(gId);
 
   const [selectedMember, setSelectedMember] = useState<RevealedMember | null>(null);
-
-  // 24 hour countdown timer simulation
-  const [secondsRemaining, setSecondsRemaining] = useState(23 * 3600 + 58 * 60 + 42);
+  const [secondsRemaining, setSecondsRemaining] = useState(86400);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setSecondsRemaining((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
+    if (gId) {
+      fetchRevealedMembers(gId);
+      if (!gangs.some((g) => g.id === gId)) {
+        fetchGangDetails(gId).then((g) => {
+          if (g) setFetchedGang(g);
+        });
+      }
+    }
+  }, [gId, gangs, fetchRevealedMembers, fetchGangDetails]);
+
+  // Real 24-hour countdown timer based on gang.expires_at
+  useEffect(() => {
+    if (!currentGang?.expires_at) return;
+
+    const calculateRemaining = () => {
+      const expiryMs = new Date(currentGang.expires_at).getTime();
+      const diffSecs = Math.max(0, Math.floor((expiryMs - Date.now()) / 1000));
+      setSecondsRemaining(diffSecs);
+    };
+
+    calculateRemaining();
+    const timer = setInterval(calculateRemaining, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [currentGang?.expires_at]);
 
   const formatTime = (totalSeconds: number) => {
     const hours = Math.floor(totalSeconds / 3600);
@@ -73,9 +88,9 @@ export default function RevealedIdentitiesScreen() {
 
         <View style={styles.headerTitleContainer}>
           <Text style={styles.gangTitle} numberOfLines={1}>
-            {currentGang.name}
+            {currentGang?.name || 'Gang Circle'}
           </Text>
-          <Text style={styles.headerSubtitle}>Revealed Identities (8 Members)</Text>
+          <Text style={styles.headerSubtitle}>Revealed Identities ({members.length} Members)</Text>
         </View>
 
         <View style={styles.verifiedTag}>

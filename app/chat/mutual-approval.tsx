@@ -21,11 +21,11 @@ import { ThreeDExtrusionButton } from '../../components/3d';
 export default function MutualApprovalScreen() {
   const router = useRouter();
   const { gangId } = useLocalSearchParams();
-  const gId = (Array.isArray(gangId) ? gangId[0] : gangId) || 'g-1';
+  const { activeGang, gangs } = useGangStore();
+  const gId = (Array.isArray(gangId) ? gangId[0] : gangId) || activeGang?.id || '';
 
-  const { gangs } = useGangStore();
-  const currentGang = gangs.find((g) => g.id === gId) || {
-    name: 'Midnight Coders',
+  const currentGang = gangs.find((g) => g.id === gId) || activeGang || {
+    name: 'Campus Gang',
     id: gId,
   };
 
@@ -41,15 +41,17 @@ export default function MutualApprovalScreen() {
     finalizeReveal,
   } = useApprovalStore();
 
-  const [simulatedCelebration, setSimulatedCelebration] = useState(false);
+  const [celebrationActive, setCelebrationActive] = useState(false);
 
   useEffect(() => {
-    initializeApproval(gId);
+    if (gId) {
+      initializeApproval(gId);
+    }
   }, [gId, initializeApproval]);
 
   const approvedVotesCount = gangVotes.filter((v) => v.vote === 'APPROVE').length;
   const totalVotesCount = gangVotes.length;
-  const currentPercentage = Math.round((approvedVotesCount / totalVotesCount) * 100);
+  const currentPercentage = totalVotesCount > 0 ? Math.round((approvedVotesCount / totalVotesCount) * 100) : 0;
 
   const handleApplicantChoice = async (decision: 'APPROVE' | 'WITHDRAW') => {
     if (decision === 'WITHDRAW') {
@@ -78,7 +80,7 @@ export default function MutualApprovalScreen() {
     playSound('success');
     const success = await submitApplicantDecision(gId, 'APPROVE');
     if (success && isThresholdMet) {
-      setSimulatedCelebration(true);
+      setCelebrationActive(true);
     }
   };
 
@@ -283,7 +285,7 @@ export default function MutualApprovalScreen() {
         </View>
 
         {/* 3. Celebration & Identity Reveal Trigger */}
-        {(isFullyApproved || (applicantDecision === 'APPROVE' && isThresholdMet) || simulatedCelebration) && (
+        {(isFullyApproved || (applicantDecision === 'APPROVE' && isThresholdMet) || celebrationActive) && (
           <View style={styles.celebrationCard}>
             <Text style={styles.celebrationEmoji}>🎉 🌴 👑</Text>
             <Text style={styles.celebrationTitle}>MUTUAL APPROVAL COMPLETE!</Text>

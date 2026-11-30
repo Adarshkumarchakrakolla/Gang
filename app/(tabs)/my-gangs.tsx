@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -13,35 +13,92 @@ import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/t
 import { RetroLogo } from '../../components/RetroLogo';
 import { RetroButton } from '../../components/RetroButton';
 import { useGangStore } from '../../store/gangStore';
+import { useAuthStore } from '../../store/authStore';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+
+interface PastGangItem {
+  id: string;
+  name: string;
+  category: string;
+  membersCount: number;
+  vanishedAt: string;
+}
 
 export default function MyGangsTab() {
   const router = useRouter();
-  const { gangs } = useGangStore();
+  const { user } = useAuthStore();
+  const { activeGang, fetchMyActiveJourney } = useGangStore();
 
   const [activeTab, setActiveTab] = useState<'active' | 'past'>('active');
+  const [pastGangs, setPastGangs] = useState<PastGangItem[]>([]);
+  const [timeRemainingStr, setTimeRemainingStr] = useState<string>('24h Window');
 
-  const activeGang = gangs[0] || {
-    id: 'g-1',
-    name: 'Midnight Coders',
-    description: 'Competitive coding, hackathons, and late-night campus chai.',
-  };
+  useEffect(() => {
+    let isCancelled = false;
+    async function loadData() {
+      if (!isSupabaseConfigured() || !user) return;
 
-  const pastGangs = [
-    {
-      id: 'past-1',
-      name: 'Weekend Trekkers',
-      category: 'FITNESS',
-      membersCount: 8,
-      vanishedAt: '3 days ago',
-    },
-    {
-      id: 'past-2',
-      name: 'Acoustic Jam RGUKT',
-      category: 'MUSIC',
-      membersCount: 8,
-      vanishedAt: '2 weeks ago',
-    },
-  ];
+      // 1. Fetch active journey
+      await fetchMyActiveJourney(user.id);
+
+      // 2. Fetch past memberships
+      try {
+        const { data, error } = await supabase
+          .from('gang_members')
+          .select('*, gang:gangs(*)')
+          .eq('user_id', user.id)
+          .neq('membership_status', 'ACTIVE')
+          .order('joined_at', { ascending: false });
+
+        if (!isCancelled) {
+          if (!error && data) {
+            const mapped: PastGangItem[] = data.map((d: any) => ({
+              id: d.gang?.id || d.id,
+              name: d.gang?.name || 'Past Circle',
+              category: (d.gang?.interests && d.gang?.interests[0]) || 'CAMPUS',
+              membersCount: d.gang?.member_count || 8,
+              vanishedAt: d.left_at
+                ? new Date(d.left_at).toLocaleDateString()
+                : 'Completed',
+            }));
+            setPastGangs(mapped);
+          } else {
+            setPastGangs([]);
+          }
+        }
+      } catch {
+        if (!isCancelled) {
+          setPastGangs([]);
+        }
+      }
+    }
+
+    loadData();
+    return () => {
+      isCancelled = true;
+    };
+  }, [user, fetchMyActiveJourney]);
+
+  // Live timer calculation if gang is revealed
+  useEffect(() => {
+    if (!activeGang?.expires_at) return;
+
+    const updateTimer = () => {
+      const expiryMs = new Date(activeGang.expires_at!).getTime();
+      const diffSecs = Math.max(0, Math.floor((expiryMs - Date.now()) / 1000));
+      if (diffSecs <= 0) {
+        setTimeRemainingStr('Expired');
+        return;
+      }
+      const hrs = Math.floor(diffSecs / 3600);
+      const mins = Math.floor((diffSecs % 3600) / 60);
+      setTimeRemainingStr(`⏳ ${hrs}h ${mins}m left`);
+    };
+
+    updateTimer();
+    const interval = setInterval(updateTimer, 60000);
+    return () => clearInterval(interval);
+  }, [activeGang?.expires_at]);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -65,7 +122,7 @@ export default function MyGangsTab() {
           <Text
             style={[styles.tabText, activeTab === 'active' && styles.tabTextActive]}
           >
-            ACTIVE GANG (1)
+            ACTIVE GANG {activeGang ? '(1)' : '(0)'}
           </Text>
         </TouchableOpacity>
 
@@ -76,109 +133,106 @@ export default function MyGangsTab() {
           <Text
             style={[styles.tabText, activeTab === 'past' && styles.tabTextActive]}
           >
-            PAST CIRCLES (2)
+            PAST CIRCLES ({pastGangs.length})
           </Text>
         </TouchableOpacity>
       </View>
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         {activeTab === 'active' ? (
-          <>
-            {/* Active Gang Card */}
-            <View style={styles.activeGangCard}>
-              <View style={styles.activeCardHeader}>
-                <View style={styles.statusBadge}>
-                  <View style={styles.greenPulseDot} />
-                  <Text style={styles.statusBadgeText}>ACTIVE CIRCLE</Text>
+          activeGang ? (
+            <>
+              {/* Active Gang Card */}
+              <View style={styles.activeGangCard}>
+                <View style={styles.activeCardHeader}>
+                  <View style={styles.statusBadge}>
+                    <View style={styles.greenPulseDot} />
+                    <Text style={styles.statusBadgeText}>ACTIVE CIRCLE</Text>
+                  </View>
+                  <Text style={styles.vanishCountdownText}>{timeRemainingStr}</Text>
                 </View>
-                <Text style={styles.vanishCountdownText}>⏳ 23h 48m left</Text>
-              </View>
 
-              <Text style={styles.gangName}>{activeGang.name}</Text>
-              <Text style={styles.gangDesc}>{activeGang.description}</Text>
+                <Text style={styles.gangName}>{activeGang.name}</Text>
+                <Text style={styles.gangDesc}>{activeGang.description}</Text>
 
-              {/* Stats Row */}
-              <View style={styles.statsRow}>
-                <View style={styles.statBox}>
-                  <Text style={styles.statVal}>8 / 8</Text>
-                  <Text style={styles.statLbl}>Members</Text>
+                {/* Stats Row */}
+                <View style={styles.statsRow}>
+                  <View style={styles.statBox}>
+                    <Text style={styles.statVal}>
+                      {activeGang.member_count} / {activeGang.capacity}
+                    </Text>
+                    <Text style={styles.statLbl}>Members</Text>
+                  </View>
+                  <View style={styles.statDivider} />
+                  <View style={styles.statBox}>
+                    <Text style={styles.statVal}>
+                      {activeGang.status === 'REVEALED' ? '✓ Passed' : 'In Progress'}
+                    </Text>
+                    <Text style={styles.statLbl}>Mutual Approval</Text>
+                  </View>
+                  <View style={styles.statDivider} />
+                  <View style={styles.statBox}>
+                    <Text style={styles.statVal}>
+                      {activeGang.status === 'REVEALED' ? 'Revealed' : 'Anonymous'}
+                    </Text>
+                    <Text style={styles.statLbl}>Identities</Text>
+                  </View>
                 </View>
-                <View style={styles.statDivider} />
-                <View style={styles.statBox}>
-                  <Text style={styles.statVal}>✓ Pass</Text>
-                  <Text style={styles.statLbl}>Mutual Approval</Text>
-                </View>
-                <View style={styles.statDivider} />
-                <View style={styles.statBox}>
-                  <Text style={styles.statVal}>Revealed</Text>
-                  <Text style={styles.statLbl}>Identities</Text>
-                </View>
-              </View>
 
-              {/* Members Avatars Row */}
-              <View style={styles.membersRow}>
-                <View style={[styles.avatarBubble, { backgroundColor: '#FDE68A' }]}>
-                  <Text style={styles.avatarEmoji}>👑</Text>
-                </View>
-                <View style={[styles.avatarBubble, { backgroundColor: '#BFDBFE', marginLeft: -8 }]}>
-                  <Text style={styles.avatarEmoji}>🦊</Text>
-                </View>
-                <View style={[styles.avatarBubble, { backgroundColor: '#BBF7D0', marginLeft: -8 }]}>
-                  <Text style={styles.avatarEmoji}>🐼</Text>
-                </View>
-                <View style={[styles.avatarBubble, { backgroundColor: '#FED7AA', marginLeft: -8 }]}>
-                  <Text style={styles.avatarEmoji}>⚡</Text>
-                </View>
-                <View style={[styles.avatarBubble, { backgroundColor: '#DDD6FE', marginLeft: -8 }]}>
-                  <Text style={styles.avatarEmoji}>🚀</Text>
-                </View>
-                <View style={[styles.avatarBubble, { backgroundColor: '#FBCFE8', marginLeft: -8 }]}>
-                  <Text style={styles.avatarEmoji}>🎸</Text>
-                </View>
-                <View style={[styles.avatarBubble, { backgroundColor: '#A7F3D0', marginLeft: -8 }]}>
-                  <Text style={styles.avatarEmoji}>🧪</Text>
-                </View>
-                <View style={[styles.avatarBubble, { backgroundColor: '#FEF08A', marginLeft: -8 }]}>
-                  <Text style={styles.avatarEmoji}>✨</Text>
-                </View>
-              </View>
-
-              {/* Action Buttons */}
-              <View style={styles.cardActions}>
-                <RetroButton
-                  title="MEETUP HUB →"
-                  variant="primary"
-                  onPress={() => router.push(`/meetup?gangId=${activeGang.id}` as any)}
-                  style={{ marginBottom: 8, width: '100%' }}
-                />
-
-                <View style={styles.actionRowTwo}>
+                {/* Action Buttons */}
+                <View style={styles.cardActions}>
                   <RetroButton
-                    title="REVEALED (8)"
-                    variant="surface"
-                    onPress={() => router.push(`/gang/revealed?gangId=${activeGang.id}` as any)}
-                    style={{ flex: 1, marginRight: 6 }}
+                    title="MEETUP HUB →"
+                    variant="primary"
+                    onPress={() => router.push(`/meetup?gangId=${activeGang.id}` as any)}
+                    style={{ marginBottom: 8, width: '100%' }}
                   />
 
-                  <RetroButton
-                    title="VIBE CHAT"
-                    variant="surface"
-                    onPress={() => router.push(`/chat/${activeGang.id}` as any)}
-                    style={{ flex: 1 }}
-                  />
+                  <View style={styles.actionRowTwo}>
+                    <RetroButton
+                      title={`MEMBERS (${activeGang.member_count})`}
+                      variant="surface"
+                      onPress={() => router.push(`/gang/revealed?gangId=${activeGang.id}` as any)}
+                      style={{ flex: 1, marginRight: 6 }}
+                    />
+
+                    <RetroButton
+                      title="VIBE CHAT"
+                      variant="surface"
+                      onPress={() => router.push(`/chat/${activeGang.id}` as any)}
+                      style={{ flex: 1 }}
+                    />
+                  </View>
                 </View>
               </View>
-            </View>
 
-            {/* Information Callout */}
-            <View style={styles.ruleInfoBox}>
-              <Ionicons name="information-circle" size={20} color={COLORS.textPrimary} />
-              <Text style={styles.ruleInfoText}>
-                Remember: To foster authentic connections, you can only be in one gang at a time. This gang will expire after 24h, unlocking your slot.
+              {/* Information Callout */}
+              <View style={styles.ruleInfoBox}>
+                <Ionicons name="information-circle" size={20} color={COLORS.textPrimary} />
+                <Text style={styles.ruleInfoText}>
+                  Remember: To foster authentic connections, you can only be in one gang at a time. This gang will expire after 24h, unlocking your slot.
+                </Text>
+              </View>
+            </>
+          ) : (
+            /* Empty State for Active Gang */
+            <View style={styles.emptyContainer}>
+              <View style={styles.emptyIconCircle}>
+                <Ionicons name="people-outline" size={40} color={COLORS.textSecondary} />
+              </View>
+              <Text style={styles.emptyTitle}>NO ACTIVE GANG</Text>
+              <Text style={styles.emptySubtitle}>
+                You are not currently in an active gang journey. Find and join a circle tailored to your vibe or start your own!
               </Text>
+              <RetroButton
+                title="EXPLORE GANGS →"
+                variant="primary"
+                onPress={() => router.push('/(tabs)/discover')}
+                style={{ marginTop: SPACING.lg, width: '100%' }}
+              />
             </View>
-          </>
-        ) : (
+          )
+        ) : pastGangs.length > 0 ? (
           <>
             {pastGangs.map((item) => (
               <View key={item.id} style={styles.pastGangCard}>
@@ -204,6 +258,17 @@ export default function MyGangsTab() {
               </View>
             ))}
           </>
+        ) : (
+          /* Empty State for Past Gangs */
+          <View style={styles.emptyContainer}>
+            <View style={styles.emptyIconCircle}>
+              <Ionicons name="time-outline" size={40} color={COLORS.textSecondary} />
+            </View>
+            <Text style={styles.emptyTitle}>NO PAST CIRCLES</Text>
+            <Text style={styles.emptySubtitle}>
+              You do not have any past expired gangs yet. Once a gang completes its 24-hour cycle, it will be catalogued here.
+            </Text>
+          </View>
         )}
       </ScrollView>
     </SafeAreaView>
@@ -240,12 +305,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF3C7',
     borderWidth: 1.5,
     borderColor: BORDERS.color,
-    borderRadius: BORDERS.radius.full,
     paddingHorizontal: 8,
     paddingVertical: 4,
+    borderRadius: BORDERS.radius.full,
   },
   ruleBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color: COLORS.textPrimary,
   },
@@ -259,22 +324,19 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     alignItems: 'center',
-    borderBottomWidth: 3,
-    borderBottomColor: 'transparent',
   },
   tabButtonActive: {
+    borderBottomWidth: 3,
     borderBottomColor: COLORS.primary,
-    backgroundColor: COLORS.background,
   },
   tabText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
-    color: COLORS.textSecondary,
+    color: COLORS.textMuted,
     letterSpacing: 0.5,
   },
   tabTextActive: {
     color: COLORS.textPrimary,
-    fontWeight: '900',
   },
   scrollView: {
     flex: 1,
@@ -289,7 +351,6 @@ const styles = StyleSheet.create({
     borderColor: BORDERS.color,
     borderRadius: BORDERS.radius.lg,
     padding: SPACING.md,
-    marginBottom: SPACING.md,
     ...SHADOWS.retro,
   },
   activeCardHeader: {
@@ -301,48 +362,54 @@ const styles = StyleSheet.create({
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#D1FAE5',
-    borderWidth: 1.5,
-    borderColor: BORDERS.color,
-    borderRadius: BORDERS.radius.full,
+    gap: 6,
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#16A34A',
     paddingHorizontal: 8,
     paddingVertical: 3,
+    borderRadius: BORDERS.radius.full,
   },
   greenPulseDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#10B981',
+    backgroundColor: '#16A34A',
   },
   statusBadgeText: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#065F46',
+    color: '#15803D',
   },
   vanishCountdownText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
-    color: '#DC2626',
+    color: COLORS.textPrimary,
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: BORDERS.radius.full,
+    borderWidth: 1,
+    borderColor: BORDERS.color,
   },
   gangName: {
-    fontSize: TYPOGRAPHY.size.xl,
+    fontSize: TYPOGRAPHY.size.xxl,
     fontWeight: '900',
     color: COLORS.textPrimary,
     marginBottom: 4,
   },
   gangDesc: {
-    fontSize: 12,
+    fontSize: TYPOGRAPHY.size.sm,
     color: COLORS.textSecondary,
-    lineHeight: 18,
     marginBottom: SPACING.md,
+    lineHeight: 18,
   },
   statsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
     backgroundColor: COLORS.background,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: BORDERS.color,
     borderRadius: BORDERS.radius.md,
     paddingVertical: 10,
@@ -357,32 +424,14 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
   },
   statLbl: {
-    fontSize: 9,
+    fontSize: 10,
     color: COLORS.textSecondary,
-    fontWeight: '700',
     marginTop: 2,
   },
   statDivider: {
     width: 1,
     height: 24,
-    backgroundColor: BORDERS.color,
-  },
-  membersRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: SPACING.md,
-  },
-  avatarBubble: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1.5,
-    borderColor: BORDERS.color,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarEmoji: {
-    fontSize: 18,
+    backgroundColor: '#E5E7EB',
   },
   cardActions: {
     marginTop: SPACING.xs,
@@ -392,18 +441,19 @@ const styles = StyleSheet.create({
   },
   ruleInfoBox: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
     backgroundColor: '#FEF3C7',
-    borderWidth: 1.5,
-    borderColor: BORDERS.color,
+    borderWidth: 1,
+    borderColor: '#F59E0B',
     borderRadius: BORDERS.radius.md,
-    padding: SPACING.sm,
+    padding: SPACING.md,
+    marginTop: SPACING.md,
+    alignItems: 'center',
   },
   ruleInfoText: {
     flex: 1,
     fontSize: 11,
-    color: COLORS.textPrimary,
+    color: '#92400E',
+    marginLeft: 8,
     lineHeight: 16,
   },
   pastGangCard: {
@@ -412,7 +462,7 @@ const styles = StyleSheet.create({
     borderColor: BORDERS.color,
     borderRadius: BORDERS.radius.md,
     padding: SPACING.md,
-    marginBottom: SPACING.sm,
+    marginBottom: SPACING.md,
     ...SHADOWS.retro,
   },
   pastHeader: {
@@ -425,37 +475,69 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.surfaceDark,
-    borderRadius: BORDERS.radius.sm,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
   },
   vanishedBadgeText: {
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '800',
     color: COLORS.textSecondary,
   },
   vanishedTimeText: {
-    fontSize: 10,
-    color: COLORS.textSecondary,
+    fontSize: 11,
+    color: COLORS.textMuted,
   },
   pastGangName: {
-    fontSize: 14,
+    fontSize: TYPOGRAPHY.size.lg,
     fontWeight: '800',
     color: COLORS.textPrimary,
+    marginBottom: 2,
   },
   pastGangMeta: {
-    fontSize: 11,
+    fontSize: TYPOGRAPHY.size.xs,
     color: COLORS.textSecondary,
-    marginTop: 2,
-    marginBottom: 8,
+    marginBottom: 10,
   },
   viewRecapBtn: {
     alignSelf: 'flex-start',
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: BORDERS.color,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: BORDERS.radius.sm,
   },
   viewRecapBtnText: {
     fontSize: 11,
-    fontWeight: '800',
-    color: COLORS.orange,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+  },
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: SPACING.xxl,
+    paddingHorizontal: SPACING.lg,
+  },
+  emptyIconCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 2,
+    borderColor: BORDERS.color,
+    backgroundColor: COLORS.surface,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: SPACING.md,
+    ...SHADOWS.retro,
+  },
+  emptyTitle: {
+    fontSize: TYPOGRAPHY.size.lg,
+    fontWeight: '900',
+    color: COLORS.textPrimary,
+    marginBottom: SPACING.xs,
+  },
+  emptySubtitle: {
+    fontSize: TYPOGRAPHY.size.sm,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 20,
   },
 });

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   Modal,
   TextInput,
   Alert,
+  Linking,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -28,22 +29,35 @@ const CAMPUS_SPOTS = [
 export default function PlanMeetupScreen() {
   const router = useRouter();
   const { gangId } = useLocalSearchParams();
-  const gId = (Array.isArray(gangId) ? gangId[0] : gangId) || 'g-1';
+  const { activeGang, gangs } = useGangStore();
+  const gId = (Array.isArray(gangId) ? gangId[0] : gangId) || activeGang?.id || '';
 
-  const { gangs } = useGangStore();
-  const currentGang = gangs.find((g) => g.id === gId) || {
-    name: 'Midnight Coders',
+  const currentGang = gangs.find((g) => g.id === gId) || activeGang || {
+    name: 'Campus Gang',
     id: gId,
   };
 
-  const { getPlan, updatePlan } = useMeetupStore();
+  const { getPlan, updatePlan, fetchPlan } = useMeetupStore();
   const plan = getPlan(gId);
+
+  useEffect(() => {
+    if (gId) {
+      fetchPlan(gId);
+    }
+  }, [gId, fetchPlan]);
 
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [spotPickerVisible, setSpotPickerVisible] = useState(false);
   const [editLocation, setEditLocation] = useState(plan.location);
   const [editTime, setEditTime] = useState(plan.time);
   const [editNotes, setEditNotes] = useState(plan.notes);
+
+  const handleOpenEditModal = () => {
+    setEditLocation(plan.location);
+    setEditTime(plan.time);
+    setEditNotes(plan.notes);
+    setEditModalVisible(true);
+  };
 
   const handleSavePlan = () => {
     updatePlan(gId, {
@@ -52,13 +66,28 @@ export default function PlanMeetupScreen() {
       notes: editNotes,
     });
     setEditModalVisible(false);
-    Alert.alert('Plan Updated', 'Your meetup details have been broadcasted to all 8 gang members!');
+    Alert.alert('Plan Updated', 'Your meetup details have been broadcasted to confirmed gang members!');
   };
 
   const handleSelectSpot = (spot: string) => {
     setEditLocation(spot);
     updatePlan(gId, { location: spot });
     setSpotPickerVisible(false);
+  };
+
+  const handleOpenWhatsApp = () => {
+    if (plan.whatsappLink && plan.whatsappLink.startsWith('http')) {
+      Linking.openURL(plan.whatsappLink).catch(() => {
+        Alert.alert('Unable to Open', 'Could not open the WhatsApp link on this device.');
+      });
+    } else {
+      Alert.alert(
+        'WhatsApp Group',
+        plan.whatsappLink
+          ? `Link: ${plan.whatsappLink}`
+          : 'No WhatsApp invite link has been configured yet. Update the meetup plan or contact group members.'
+      );
+    }
   };
 
   return (
@@ -108,7 +137,7 @@ export default function PlanMeetupScreen() {
           {/* Tile 2: Plan Meet-up Time */}
           <TouchableOpacity
             style={styles.actionTile}
-            onPress={() => setEditModalVisible(true)}
+            onPress={handleOpenEditModal}
           >
             <View style={[styles.tileIconCircle, { backgroundColor: '#FEF3C7' }]}>
               <Ionicons name="calendar-outline" size={22} color="#92400E" />
@@ -139,7 +168,7 @@ export default function PlanMeetupScreen() {
             </View>
             <TouchableOpacity
               style={styles.editPencilBtn}
-              onPress={() => setEditModalVisible(true)}
+              onPress={handleOpenEditModal}
             >
               <Ionicons name="pencil" size={14} color={COLORS.textPrimary} />
             </TouchableOpacity>
@@ -157,12 +186,12 @@ export default function PlanMeetupScreen() {
 
           <View style={styles.planDetailItem}>
             <Text style={styles.planDetailLabel}>WHO</Text>
-            <Text style={styles.planDetailValue}>All 8 Gang Members Confirmed</Text>
+            <Text style={styles.planDetailValue}>All Confirmed Gang Members</Text>
           </View>
 
           <View style={styles.planDetailItem}>
             <Text style={styles.planDetailLabel}>PLAN NOTES</Text>
-            <Text style={styles.planDetailNotes}>{plan.notes}</Text>
+            <Text style={styles.planDetailNotes}>{plan.notes || 'No additional notes set.'}</Text>
           </View>
         </View>
 
@@ -172,13 +201,13 @@ export default function PlanMeetupScreen() {
             <Ionicons name="logo-whatsapp" size={28} color="#10B981" />
             <View style={{ marginLeft: 10, flex: 1 }}>
               <Text style={styles.whatsappTitle}>Gang WhatsApp Group</Text>
-              <Text style={styles.whatsappSub}>8 of 8 members joined</Text>
+              <Text style={styles.whatsappSub}>Confirmed mutual circle</Text>
             </View>
           </View>
 
           <TouchableOpacity
             style={styles.whatsappJoinBtn}
-            onPress={() => Alert.alert('WhatsApp Group', 'Opening WhatsApp group link...')}
+            onPress={handleOpenWhatsApp}
           >
             <Text style={styles.whatsappJoinBtnText}>OPEN</Text>
           </TouchableOpacity>

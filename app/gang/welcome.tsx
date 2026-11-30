@@ -16,12 +16,13 @@ import { useGangStore } from '../../store/gangStore';
 export default function WelcomeGangScreen() {
   const router = useRouter();
   const { gangId } = useLocalSearchParams();
-  const gId = (Array.isArray(gangId) ? gangId[0] : gangId) || 'g-1';
+  const { activeGang, gangs } = useGangStore();
+  const gId = (Array.isArray(gangId) ? gangId[0] : gangId) || activeGang?.id || '';
 
-  const { gangs } = useGangStore();
-  const currentGang = gangs.find((g) => g.id === gId) || {
-    name: 'Midnight Coders',
+  const currentGang = gangs.find((g) => g.id === gId) || activeGang || {
+    name: 'Campus Gang',
     id: gId,
+    capacity: 8,
   };
 
   return (
@@ -52,7 +53,7 @@ export default function WelcomeGangScreen() {
 
           <View style={styles.statsRow}>
             <View style={styles.statBox}>
-              <Text style={styles.statNumber}>8</Text>
+              <Text style={styles.statNumber}>{currentGang.capacity || 8}</Text>
               <Text style={styles.statLabel}>Members</Text>
             </View>
             <View style={styles.statDivider} />
@@ -85,7 +86,7 @@ export default function WelcomeGangScreen() {
           <View style={styles.stepInfo}>
             <Text style={styles.stepTitle}>Revealed Identities</Text>
             <Text style={styles.stepDesc}>
-              View the real names, academic branch, year, and photos of all 8 gang members.
+              View the real names, academic branch, year, and profiles of all gang members.
             </Text>
           </View>
         </View>

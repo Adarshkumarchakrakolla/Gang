@@ -55,12 +55,7 @@ export default function CompleteProfileScreen() {
   const [avatarUri, setAvatarUri] = useState<string>(DEFAULT_AVATARS[0]);
   const [displayName, setDisplayName] = useState('');
   const [bio, setBio] = useState('');
-  const [selectedInterests, setSelectedInterests] = useState<string[]>([
-    'Gaming',
-    'Movies',
-    'Music',
-    'Travel',
-  ]);
+  const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const handlePickAvatar = async () => {

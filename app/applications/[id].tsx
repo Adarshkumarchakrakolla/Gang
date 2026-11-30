@@ -29,13 +29,28 @@ export default function ApplicantDetailScreen() {
   const [shortOpen, setShortOpen] = useState(true);
   const [longOpen, setLongOpen] = useState(true);
 
-  const appId = params.id || 'app-01';
+  const appId = Array.isArray(params.id) ? params.id[0] : (params.id || '');
 
   useEffect(() => {
-    fetchApplicantDetail(appId);
+    if (appId) {
+      fetchApplicantDetail(appId);
+    }
   }, [appId, fetchApplicantDetail]);
 
   const applicant = selectedApplicant;
+
+  const mcqAnswers = (applicant?.answers || []).filter(
+    (a) => a.question?.question_type === 'MCQ' || (a.question as any)?.type === 'mcq'
+  );
+  const shortAnswers = (applicant?.answers || []).filter(
+    (a) => a.question?.question_type === 'SHORT' || (a.question as any)?.type === 'short'
+  );
+  const longAnswers = (applicant?.answers || []).filter(
+    (a) =>
+      a.question?.question_type === 'LONG' ||
+      (a.question as any)?.type === 'long' ||
+      (!a.question?.question_type && a.answer && a.answer.length > 50)
+  );
 
   const handleAccept = async () => {
     Alert.alert(
@@ -106,13 +121,13 @@ export default function ApplicantDetailScreen() {
           </View>
           <View style={styles.profileInfoCol}>
             <Text style={styles.aliasText}>
-              {applicant?.anonymous_alias || 'Applicant #A217'}
+              {applicant?.anonymous_alias || 'Anonymous Applicant'}
             </Text>
             <Text style={styles.universityText}>
-              🎓 RGUKT Nuzvid | {applicant?.age || 20} yrs
+              🎓 RGUKT Nuzvid {applicant?.age ? `| ${applicant.age} yrs` : ''}
             </Text>
             <View style={styles.tagsRow}>
-              {(applicant?.tags || ['Movies', 'Gaming', 'Memes']).map((t, idx) => (
+              {(applicant?.tags && applicant.tags.length > 0 ? applicant.tags : ['RGUKT', 'Student']).map((t, idx) => (
                 <View key={idx} style={styles.tagPill}>
                   <Text style={styles.tagText}>{t}</Text>
                 </View>
@@ -121,10 +136,12 @@ export default function ApplicantDetailScreen() {
           </View>
           {/* AI Score Box */}
           <View style={styles.aiScoreBox}>
-            <Text style={styles.aiScoreLabel}>✦ AI Compatibility{'\n'}Score</Text>
+            <Text style={styles.aiScoreLabel}>✦ Vibe Match{'\n'}Score</Text>
             <View style={styles.aiScoreCircle}>
               <Text style={styles.aiScoreValue}>
-                {applicant?.ai_compatibility_score || 92}%
+                {applicant?.ai_compatibility_score !== null && applicant?.ai_compatibility_score !== undefined
+                  ? `${applicant.ai_compatibility_score}%`
+                  : 'N/A'}
               </Text>
             </View>
           </View>
@@ -145,7 +162,7 @@ export default function ApplicantDetailScreen() {
             onPress={() => setActiveTab('breakdown')}
           >
             <Ionicons name="bar-chart" size={16} color={COLORS.textPrimary} style={{ marginRight: 6 }} />
-            <Text style={styles.tabBtnText}>AI Score Breakdown</Text>
+            <Text style={styles.tabBtnText}>Vibe Analysis</Text>
           </TouchableOpacity>
         </View>
 
@@ -161,7 +178,7 @@ export default function ApplicantDetailScreen() {
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <Text style={styles.accordionIcon}>🔘</Text>
-                  <Text style={styles.accordionTitle}>Multiple Choice (4)</Text>
+                  <Text style={styles.accordionTitle}>Multiple Choice ({mcqAnswers.length})</Text>
                 </View>
                 <Ionicons
                   name={mcqOpen ? 'chevron-up' : 'chevron-down'}
@@ -172,14 +189,18 @@ export default function ApplicantDetailScreen() {
 
               {mcqOpen && (
                 <View style={styles.accordionBody}>
-                  {applicant?.answers?.slice(0, 4).map((item, idx) => (
-                    <View key={idx} style={styles.qaItem}>
-                      <Text style={styles.qPromptText}>{item.question.prompt}</Text>
-                      <View style={styles.answerPill}>
-                        <Text style={styles.answerPillText}>✓ {item.answer}</Text>
+                  {mcqAnswers.length === 0 ? (
+                    <Text style={styles.openAnswerText}>No multiple choice answers.</Text>
+                  ) : (
+                    mcqAnswers.map((item, idx) => (
+                      <View key={idx} style={styles.qaItem}>
+                        <Text style={styles.qPromptText}>{item.question.prompt}</Text>
+                        <View style={styles.answerPill}>
+                          <Text style={styles.answerPillText}>✓ {item.answer}</Text>
+                        </View>
                       </View>
-                    </View>
-                  ))}
+                    ))
+                  )}
                 </View>
               )}
             </View>
@@ -193,7 +214,7 @@ export default function ApplicantDetailScreen() {
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <Text style={styles.accordionIcon}>✏️</Text>
-                  <Text style={styles.accordionTitle}>Short Answer (3)</Text>
+                  <Text style={styles.accordionTitle}>Short Answer ({shortAnswers.length})</Text>
                 </View>
                 <Ionicons
                   name={shortOpen ? 'chevron-up' : 'chevron-down'}
@@ -204,12 +225,16 @@ export default function ApplicantDetailScreen() {
 
               {shortOpen && (
                 <View style={styles.accordionBody}>
-                  {applicant?.answers?.slice(4, 7).map((item, idx) => (
-                    <View key={idx} style={styles.qaItem}>
-                      <Text style={styles.qPromptText}>{item.question.prompt}</Text>
-                      <Text style={styles.openAnswerText}>&ldquo;{item.answer}&rdquo;</Text>
-                    </View>
-                  ))}
+                  {shortAnswers.length === 0 ? (
+                    <Text style={styles.openAnswerText}>No short answers.</Text>
+                  ) : (
+                    shortAnswers.map((item, idx) => (
+                      <View key={idx} style={styles.qaItem}>
+                        <Text style={styles.qPromptText}>{item.question.prompt}</Text>
+                        <Text style={styles.openAnswerText}>&ldquo;{item.answer}&rdquo;</Text>
+                      </View>
+                    ))
+                  )}
                 </View>
               )}
             </View>
@@ -223,7 +248,7 @@ export default function ApplicantDetailScreen() {
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <Text style={styles.accordionIcon}>📝</Text>
-                  <Text style={styles.accordionTitle}>Long Answer (3)</Text>
+                  <Text style={styles.accordionTitle}>Long Answer ({longAnswers.length})</Text>
                 </View>
                 <Ionicons
                   name={longOpen ? 'chevron-up' : 'chevron-down'}
@@ -234,12 +259,16 @@ export default function ApplicantDetailScreen() {
 
               {longOpen && (
                 <View style={styles.accordionBody}>
-                  {applicant?.answers?.slice(7, 10).map((item, idx) => (
-                    <View key={idx} style={styles.qaItem}>
-                      <Text style={styles.qPromptText}>{item.question.prompt}</Text>
-                      <Text style={styles.openAnswerText}>&ldquo;{item.answer}&rdquo;</Text>
-                    </View>
-                  ))}
+                  {longAnswers.length === 0 ? (
+                    <Text style={styles.openAnswerText}>No long answers.</Text>
+                  ) : (
+                    longAnswers.map((item, idx) => (
+                      <View key={idx} style={styles.qaItem}>
+                        <Text style={styles.qPromptText}>{item.question.prompt}</Text>
+                        <Text style={styles.openAnswerText}>&ldquo;{item.answer}&rdquo;</Text>
+                      </View>
+                    ))
+                  )}
                 </View>
               )}
             </View>
@@ -247,8 +276,11 @@ export default function ApplicantDetailScreen() {
         ) : (
           /* AI Breakdown View */
           <View style={styles.breakdownCard}>
-            <Text style={styles.breakdownHeading}>Compatibility Strengths</Text>
-            {applicant?.ai_strengths?.map((s, idx) => (
+            <Text style={styles.breakdownHeading}>Compatibility Summary</Text>
+            {(applicant?.ai_strengths && applicant.ai_strengths.length > 0
+              ? applicant.ai_strengths
+              : ['Vibe Check completed', 'Application in active review']
+            ).map((s, idx) => (
               <View key={idx} style={styles.strengthRow}>
                 <Ionicons name="sparkles" size={16} color="#FFCC00" style={{ marginRight: 6 }} />
                 <Text style={styles.strengthText}>{s}</Text>
@@ -259,9 +291,9 @@ export default function ApplicantDetailScreen() {
               Campus Context Alignment
             </Text>
             <Text style={styles.alignmentBody}>
-              • Both members are undergraduate students at RGUKT Nuzvid.
-              • Common free hours during late evenings and weekends.
-              • Highly aligned movie preferences (comedy and action).
+              • Verified RGUKT Nuzvid student {applicant?.department ? `(${applicant.department})` : ''}.{'\n'}
+              • Verified institutional @rguktn.ac.in account.{'\n'}
+              • Vibe check responses submitted and ready for mutual evaluation.
             </Text>
           </View>
         )}

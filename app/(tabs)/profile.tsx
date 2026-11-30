@@ -18,12 +18,12 @@ export default function ProfileTab() {
   };
 
   const displayName = profile?.display_name || 'Campus Student';
-  const vibeId = profile?.vibe_id || 'GANG#4827';
-  const email = profile?.university_email || 'student@rguktn.ac.in';
-  const bio = profile?.bio || 'Love movies, gaming and late night campus discussions. 😄';
+  const vibeId = profile?.vibe_id || (profile?.id ? `GANG#${profile.id.substring(0, 4).toUpperCase()}` : 'GANG#MEMBER');
+  const email = profile?.university_email || 'Verified RGUKT Student';
+  const bio = profile?.bio || 'No bio added yet. Tap Edit Profile to customize.';
   const interests = profile?.interests?.length
     ? profile.interests
-    : ['Gaming', 'Movies', 'Music', 'Travel'];
+    : ['RGUKT', 'Student'];
   const avatarUrl =
     profile?.avatar_url || 'https://api.dicebear.com/7.x/bottts/png?seed=gang_1';
 

@@ -262,81 +262,100 @@ export default function HomeScreen() {
           </Text>
         </AnimatedFadeIn>
 
-        {/* Tailored Gangs Horizontal Carousel */}
-        <ScrollView
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          onScroll={(e) => {
-            const idx = Math.round(e.nativeEvent.contentOffset.x / (SCREEN_WIDTH - 48));
-            setActiveCardIndex(idx);
-          }}
-          scrollEventThrottle={16}
-          style={styles.horizontalScroll}
-          contentContainerStyle={{ paddingRight: SPACING.md }}
-        >
-          {tailoredGangs.map((gang, index) => (
-            <ThreeDCard
-              key={gang.id}
-              style={[
-                styles.tailoredCard,
-                index === 0
-                  ? styles.cardTintPurple
-                  : index === 1
-                  ? styles.cardTintOrange
-                  : styles.cardTintGreen,
-              ]}
-              onPress={() =>
-                router.push({
-                  pathname: '/gang/[id]',
-                  params: { id: gang.id },
-                })
-              }
+        {/* Tailored Gangs Horizontal Carousel or Empty State */}
+        {tailoredGangs.length > 0 ? (
+          <>
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              onScroll={(e) => {
+                const idx = Math.round(e.nativeEvent.contentOffset.x / (SCREEN_WIDTH - 48));
+                setActiveCardIndex(idx);
+              }}
+              scrollEventThrottle={16}
+              style={styles.horizontalScroll}
+              contentContainerStyle={{ paddingRight: SPACING.md }}
             >
-              {/* Match Badge */}
-              <View style={styles.matchPillBadge}>
-                <Text style={styles.matchPillText}>✦ {gang.matchPercentage}% Match</Text>
-              </View>
-
-              {/* Center Artwork Icon */}
-              <View style={styles.cardCenterArt}>
-                <Text style={{ fontSize: 44 }}>
-                  {gang.interests.includes('Gaming')
-                    ? '🎮'
-                    : gang.interests.includes('Movies')
-                    ? '🎬'
-                    : '✈️'}
-                </Text>
-              </View>
-
-              {/* Title & Stats */}
-              <View style={styles.cardBottomInfo}>
-                <Text style={styles.tailoredTitle}>{gang.name}</Text>
-                <View style={styles.tailoredMetaRow}>
-                  <Text style={styles.tailoredSpots}>
-                    👥 {gang.member_count}/{gang.capacity}
-                  </Text>
-                  <View style={styles.tagPill}>
-                    <Text style={styles.tagPillText}>{gang.interests[0] || 'Social'}</Text>
+              {tailoredGangs.map((gang, index) => (
+                <ThreeDCard
+                  key={gang.id}
+                  style={[
+                    styles.tailoredCard,
+                    index === 0
+                      ? styles.cardTintPurple
+                      : index === 1
+                      ? styles.cardTintOrange
+                      : styles.cardTintGreen,
+                  ]}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/gang/[id]',
+                      params: { id: gang.id },
+                    })
+                  }
+                >
+                  {/* Match Badge */}
+                  <View style={styles.matchPillBadge}>
+                    <Text style={styles.matchPillText}>✦ {gang.matchPercentage}% Match</Text>
                   </View>
-                </View>
-              </View>
-            </ThreeDCard>
-          ))}
-        </ScrollView>
 
-        {/* Carousel Pagination Dots with Active Expansion */}
-        <View style={styles.dotsRow}>
-          {tailoredGangs.map((_, i) => (
-            <View
-              key={i}
-              style={[
-                styles.miniDot,
-                i === activeCardIndex ? styles.miniDotActive : styles.miniDotInactive,
-              ]}
-            />
-          ))}
-        </View>
+                  {/* Center Artwork Icon */}
+                  <View style={styles.cardCenterArt}>
+                    <Text style={{ fontSize: 44 }}>
+                      {gang.interests.includes('Gaming')
+                        ? '🎮'
+                        : gang.interests.includes('Movies')
+                        ? '🎬'
+                        : '✈️'}
+                    </Text>
+                  </View>
+
+                  {/* Title & Stats */}
+                  <View style={styles.cardBottomInfo}>
+                    <Text style={styles.tailoredTitle}>{gang.name}</Text>
+                    <View style={styles.tailoredMetaRow}>
+                      <Text style={styles.tailoredSpots}>
+                        👥 {gang.member_count}/{gang.capacity}
+                      </Text>
+                      <View style={styles.tagPill}>
+                        <Text style={styles.tagPillText}>{gang.interests[0] || 'Social'}</Text>
+                      </View>
+                    </View>
+                  </View>
+                </ThreeDCard>
+              ))}
+            </ScrollView>
+
+            {/* Carousel Pagination Dots with Active Expansion */}
+            <View style={styles.dotsRow}>
+              {tailoredGangs.map((_, i) => (
+                <View
+                  key={i}
+                  style={[
+                    styles.miniDot,
+                    i === activeCardIndex ? styles.miniDotActive : styles.miniDotInactive,
+                  ]}
+                />
+              ))}
+            </View>
+          </>
+        ) : (
+          <View style={styles.tailoredEmptyCard}>
+            <Text style={{ fontSize: 32, marginBottom: 8 }}>🎯</Text>
+            <Text style={styles.tailoredEmptyTitle}>No Tailored Gangs Yet</Text>
+            <Text style={styles.tailoredEmptyDesc}>
+              Be the campus pioneer! Create a circle with your favorite interests.
+            </Text>
+            <AnimatedPressable
+              style={styles.tailoredEmptyBtn}
+              onPress={() => router.push('/gang/create')}
+              hapticFeedback="light"
+            >
+              <Text style={styles.tailoredEmptyBtnText}>+ Create a Gang</Text>
+            </AnimatedPressable>
+          </View>
+        )}
 
         {/* Section: Interesting Gangs */}
         <AnimatedFadeIn delay={220}>
@@ -393,37 +412,49 @@ export default function HomeScreen() {
 
         {/* Feed of Interesting Gangs with AnimatedCard */}
         <View style={styles.gangsList}>
-          {filteredGangs.slice(0, 3).map((item, index) => (
-            <AnimatedCard
-              key={item.id}
-              delay={index * 50}
-              onPress={() =>
-                router.push({
-                  pathname: '/gang/[id]',
-                  params: { id: item.id },
-                })
-              }
-              style={styles.feedCard}
-            >
-              <View style={styles.feedCardHeader}>
-                <Text style={styles.feedCardTitle}>{item.name}</Text>
-                <View style={styles.feedMatchBadge}>
-                  <Text style={styles.feedMatchText}>✦ {item.matchPercentage}% Match</Text>
+          {filteredGangs.length > 0 ? (
+            filteredGangs.slice(0, 5).map((item, index) => (
+              <AnimatedCard
+                key={item.id}
+                delay={index * 50}
+                onPress={() =>
+                  router.push({
+                    pathname: '/gang/[id]',
+                    params: { id: item.id },
+                  })
+                }
+                style={styles.feedCard}
+              >
+                <View style={styles.feedCardHeader}>
+                  <Text style={styles.feedCardTitle}>{item.name}</Text>
+                  <View style={styles.feedMatchBadge}>
+                    <Text style={styles.feedMatchText}>✦ {item.matchPercentage}% Match</Text>
+                  </View>
                 </View>
-              </View>
-              <Text style={styles.feedCardDesc} numberOfLines={2}>
-                {item.description}
-              </Text>
-              <View style={styles.feedCardFooter}>
-                <Text style={styles.feedCardSpots}>
-                  👥 {item.member_count}/{item.capacity} Members ({item.spotsLeft} spots left)
+                <Text style={styles.feedCardDesc} numberOfLines={2}>
+                  {item.description}
                 </Text>
-                <View style={styles.feedActionPill}>
-                  <Text style={styles.feedActionText}>Request →</Text>
+                <View style={styles.feedCardFooter}>
+                  <Text style={styles.feedCardSpots}>
+                    👥 {item.member_count}/{item.capacity} Members ({item.spotsLeft} spots left)
+                  </Text>
+                  <View style={styles.feedActionPill}>
+                    <Text style={styles.feedActionText}>Request →</Text>
+                  </View>
                 </View>
-              </View>
-            </AnimatedCard>
-          ))}
+              </AnimatedCard>
+            ))
+          ) : (
+            <View style={styles.feedEmptyCard}>
+              <Text style={{ fontSize: 30, marginBottom: 6 }}>🔍</Text>
+              <Text style={styles.feedEmptyTitle}>No Gangs Available</Text>
+              <Text style={styles.feedEmptyDesc}>
+                {selectedInterest === 'All'
+                  ? 'No active circles currently recruiting on campus. Be the first to create one!'
+                  : `No active circles found under "${selectedInterest}". Tap "+ Quick Join" or create one!`}
+              </Text>
+            </View>
+          )}
         </View>
 
         {/* Decorative Bush Foliage along bottom */}
@@ -827,5 +858,65 @@ const styles = StyleSheet.create({
     borderWidth: BORDERS.width,
     borderColor: BORDERS.color,
     borderRadius: 999,
+  },
+  tailoredEmptyCard: {
+    backgroundColor: COLORS.surface,
+    borderWidth: BORDERS.width,
+    borderColor: BORDERS.color,
+    borderRadius: BORDERS.radius.lg,
+    padding: SPACING.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: SPACING.sm,
+    ...SHADOWS.retro,
+  },
+  tailoredEmptyTitle: {
+    fontSize: TYPOGRAPHY.size.md,
+    fontWeight: '900',
+    color: COLORS.textPrimary,
+    marginBottom: 4,
+  },
+  tailoredEmptyDesc: {
+    fontSize: TYPOGRAPHY.size.xs,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: SPACING.md,
+  },
+  tailoredEmptyBtn: {
+    backgroundColor: COLORS.primary,
+    borderWidth: 1.5,
+    borderColor: BORDERS.color,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: BORDERS.radius.sm,
+    ...SHADOWS.retro,
+  },
+  tailoredEmptyBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.textPrimary,
+  },
+  feedEmptyCard: {
+    backgroundColor: COLORS.surface,
+    borderWidth: BORDERS.width,
+    borderColor: BORDERS.color,
+    borderRadius: BORDERS.radius.md,
+    padding: SPACING.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: SPACING.xs,
+  },
+  feedEmptyTitle: {
+    fontSize: TYPOGRAPHY.size.sm,
+    fontWeight: '900',
+    color: COLORS.textPrimary,
+    marginBottom: 4,
+  },
+  feedEmptyDesc: {
+    fontSize: TYPOGRAPHY.size.xs,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 16,
   },
 });

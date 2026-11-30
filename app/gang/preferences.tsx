@@ -63,12 +63,12 @@ export default function SetGangPreferencesScreen() {
           </View>
           <View style={styles.basicsRow}>
             <Text style={styles.basicsLabel}>🏷️ Gang Name</Text>
-            <Text style={styles.basicsValue}>{creationDraft.name || 'Late Night Talks'}</Text>
+            <Text style={styles.basicsValue}>{creationDraft.name || 'New Gang'}</Text>
           </View>
           <View style={styles.basicsRow}>
             <Text style={styles.basicsLabel}>✏️ Description</Text>
             <Text style={styles.basicsValue} numberOfLines={2}>
-              {creationDraft.description || 'For chill talks, movies and real friends.'}
+              {creationDraft.description || 'No description provided yet.'}
             </Text>
           </View>
         </View>

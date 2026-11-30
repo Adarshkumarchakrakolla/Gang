@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -12,11 +12,33 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/theme';
 import { RetroLogo } from '../../components/RetroLogo';
 import { useApplicationStore } from '../../store/applicationStore';
+import { useGangStore } from '../../store/gangStore';
+import { useAuthStore } from '../../store/authStore';
 
 export default function CreatorGangReviewScreen() {
   const router = useRouter();
+  const { user } = useAuthStore();
+  const { activeGang, gangs, fetchGangDetails } = useGangStore();
   const { creatorApplicants } = useApplicationStore();
   const [activeTab, setActiveTab] = useState<'pending' | 'reviewed' | 'members'>('pending');
+  const [members, setMembers] = useState<any[]>([]);
+
+  const managedGang = activeGang || gangs.find((g) => g.creator_id === user?.id) || null;
+
+  useEffect(() => {
+    if (managedGang?.id) {
+      fetchGangDetails(managedGang.id).then((details) => {
+        if (details && (details as any).members) {
+          setMembers((details as any).members);
+        }
+      });
+    }
+  }, [managedGang?.id, fetchGangDetails]);
+
+  const capacity = managedGang?.capacity || 8;
+  const memberCount = members.length > 0 ? members.length : 1;
+  const spotsLeft = Math.max(0, capacity - memberCount);
+  const tagsDisplay = (managedGang?.interests || (managedGang as any)?.tags || ['Campus', 'Community']).join(' • ');
 
   const pendingList = creatorApplicants.filter((a) => a.status === 'PENDING');
   const reviewedList = creatorApplicants.filter((a) => a.status !== 'PENDING');
@@ -61,13 +83,13 @@ export default function CreatorGangReviewScreen() {
             <Text style={{ fontSize: 26 }}>🌅</Text>
           </View>
           <View style={styles.bannerInfoCol}>
-            <Text style={styles.bannerGangTitle}>Late Night Talks</Text>
-            <Text style={styles.bannerTags}>💬 Chat • 🎬 Movies • 🌙 Life</Text>
+            <Text style={styles.bannerGangTitle}>{managedGang?.name || 'Your Gang'}</Text>
+            <Text style={styles.bannerTags}>{tagsDisplay}</Text>
           </View>
           <View style={styles.spotsBadgeCol}>
-            <Text style={styles.spotsRatio}>👥 6 / 8</Text>
+            <Text style={styles.spotsRatio}>👥 {memberCount} / {capacity}</Text>
             <View style={styles.spotsPill}>
-              <Text style={styles.spotsPillText}>2 spots left</Text>
+              <Text style={styles.spotsPillText}>{spotsLeft} spots left</Text>
             </View>
           </View>
         </View>
@@ -97,7 +119,7 @@ export default function CreatorGangReviewScreen() {
             onPress={() => setActiveTab('members')}
           >
             <Text style={[styles.tabBtnText, activeTab === 'members' && styles.tabBtnTextActive]}>
-              🧑‍🤝‍🧑 Members (6)
+              🧑‍🤝‍🧑 Members ({memberCount})
             </Text>
           </TouchableOpacity>
         </View>
@@ -106,7 +128,17 @@ export default function CreatorGangReviewScreen() {
         {activeTab === 'members' ? (
           <View style={styles.membersPlaceholder}>
             <Text style={styles.membersPlaceholderText}>
-              Currently 6 confirmed active gang members in the shared group.
+              Currently {memberCount} of {capacity} confirmed active gang members in the group.
+            </Text>
+          </View>
+        ) : displayedList.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyEmoji}>📭</Text>
+            <Text style={styles.emptyTitle}>No Applications</Text>
+            <Text style={styles.emptySubtitle}>
+              {activeTab === 'pending'
+                ? 'No pending applications to review right now.'
+                : 'No reviewed applications yet.'}
             </Text>
           </View>
         ) : (
@@ -132,7 +164,7 @@ export default function CreatorGangReviewScreen() {
                 <View style={styles.cardInfoCol}>
                   <Text style={styles.cardAlias}>{app.anonymous_alias}</Text>
                   <Text style={styles.cardUniversity}>
-                    🎓 RGUKT Nuzvid | {app.age || 20} yrs
+                    🎓 RGUKT Nuzvid {app.age ? `| ${app.age} yrs` : ''}
                   </Text>
                   <View style={styles.tagsRow}>
                     {app.tags.map((t, idx) => (
@@ -145,9 +177,11 @@ export default function CreatorGangReviewScreen() {
 
                 {/* AI Match Pill */}
                 <View style={styles.aiMatchBox}>
-                  <Text style={styles.aiMatchLabel}>✦ AI Match</Text>
+                  <Text style={styles.aiMatchLabel}>✦ Match</Text>
                   <View style={styles.aiScorePill}>
-                    <Text style={styles.aiScoreText}>{app.ai_score}%</Text>
+                    <Text style={styles.aiScoreText}>
+                      {app.ai_score !== null && app.ai_score !== undefined ? `${app.ai_score}%` : 'In Review'}
+                    </Text>
                   </View>
                 </View>
 
@@ -436,5 +470,34 @@ const styles = StyleSheet.create({
     borderColor: '#121212',
     position: 'absolute',
     bottom: 0,
+  },
+  emptyContainer: {
+    backgroundColor: COLORS.surface,
+    borderWidth: BORDERS.width,
+    borderColor: BORDERS.color,
+    borderRadius: BORDERS.radius.lg,
+    padding: SPACING.xl,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.md,
+    ...SHADOWS.small,
+  },
+  emptyEmoji: {
+    fontSize: 36,
+    marginBottom: SPACING.sm,
+  },
+  emptyTitle: {
+    fontFamily: TYPOGRAPHY.fontFamily.bold,
+    fontSize: TYPOGRAPHY.size.md,
+    fontWeight: '900',
+    color: COLORS.textPrimary,
+    marginBottom: 4,
+  },
+  emptySubtitle: {
+    fontFamily: TYPOGRAPHY.fontFamily.regular,
+    fontSize: TYPOGRAPHY.size.xs + 1,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 18,
   },
 });

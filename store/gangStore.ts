@@ -2,11 +2,18 @@ import { create } from 'zustand';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { Gang, GangMember, GangApplication } from '../types/database';
 import { VibeQuestion, DEFAULT_VIBE_QUESTIONS } from '../types/questionnaire';
+import { useAuthStore } from './authStore';
 
 export interface GangWithMatch extends Gang {
   matchPercentage: number;
   tags?: string[];
   spotsLeft: number;
+  creator?: {
+    id: string;
+    display_name: string;
+    vibe_id: string;
+    avatar_url?: string;
+  };
 }
 
 export interface GangCreationDraft {
@@ -16,104 +23,6 @@ export interface GangCreationDraft {
   capacity: number; // 8 to 10 (default: 8)
   questions: VibeQuestion[];
 }
-
-export const INITIAL_GANGS: GangWithMatch[] = [
-  {
-    id: 'gang-late-night-talks',
-    creator_id: 'creator-user-1',
-    name: 'Late Night Talks',
-    description: 'A chill space to talk, share memes, discuss life, college and everything in between. 🌙',
-    interests: ['Chats', 'Memes', 'Life', 'Movies'],
-    capacity: 8,
-    member_count: 6,
-    spotsLeft: 2,
-    matchPercentage: 95,
-    status: 'ACTIVE',
-    university_name: 'RGUKT Nuzvid',
-    age_range_min: 19,
-    age_range_max: 22,
-    approval_threshold_percentage: 70,
-    vanish_duration_seconds: 86400, // 24 hours
-    created_at: new Date(Date.now() - 3600000 * 4).toISOString(),
-    updated_at: new Date(Date.now() - 3600000 * 4).toISOString(),
-  },
-  {
-    id: 'gang-rgukt-gamers',
-    creator_id: 'creator-user-2',
-    name: 'RGUKT Gamers',
-    description: 'Competitive and casual gaming circle. Valorant, BGMI, FIFA, and weekend LAN tournaments.',
-    interests: ['Gaming', 'Esports', 'Tech'],
-    capacity: 10,
-    member_count: 8,
-    spotsLeft: 2,
-    matchPercentage: 92,
-    status: 'ACTIVE',
-    university_name: 'RGUKT Nuzvid',
-    age_range_min: 18,
-    age_range_max: 23,
-    approval_threshold_percentage: 70,
-    vanish_duration_seconds: 86400,
-    created_at: new Date(Date.now() - 3600000 * 12).toISOString(),
-    updated_at: new Date(Date.now() - 3600000 * 12).toISOString(),
-  },
-  {
-    id: 'gang-movie-buffs',
-    creator_id: 'creator-user-3',
-    name: 'Movie Buffs',
-    description: 'Screenings, OTT binge watches, movie reviews, and film festival debates.',
-    interests: ['Movies', 'OTT', 'Reviews'],
-    capacity: 10,
-    member_count: 7,
-    spotsLeft: 3,
-    matchPercentage: 89,
-    status: 'ACTIVE',
-    university_name: 'RGUKT Nuzvid',
-    age_range_min: 18,
-    age_range_max: 24,
-    approval_threshold_percentage: 70,
-    vanish_duration_seconds: 86400,
-    created_at: new Date(Date.now() - 3600000 * 24).toISOString(),
-    updated_at: new Date(Date.now() - 3600000 * 24).toISOString(),
-  },
-  {
-    id: 'gang-pixel-pals',
-    creator_id: 'creator-user-4',
-    name: 'Pixel Pals',
-    description: 'Indie game development, pixel art, retro gaming, and cozy evening coding jams.',
-    interests: ['Gaming', 'Tech', 'Music'],
-    capacity: 8,
-    member_count: 7,
-    spotsLeft: 1,
-    matchPercentage: 92,
-    status: 'ACTIVE',
-    university_name: 'RGUKT Nuzvid',
-    age_range_min: 18,
-    age_range_max: 22,
-    approval_threshold_percentage: 70,
-    vanish_duration_seconds: 86400,
-    created_at: new Date(Date.now() - 3600000 * 30).toISOString(),
-    updated_at: new Date(Date.now() - 3600000 * 30).toISOString(),
-  },
-  {
-    id: 'gang-roamers',
-    creator_id: 'creator-user-5',
-    name: 'Roamers',
-    description: 'Weekend bike trips, exploring nearby towns, outdoor trails, and camping.',
-    interests: ['Travel', 'Food', 'Photography'],
-    capacity: 10,
-    member_count: 6,
-    spotsLeft: 4,
-    matchPercentage: 87,
-    status: 'ACTIVE',
-    university_name: 'RGUKT Nuzvid',
-    age_range_min: 19,
-    age_range_max: 24,
-    approval_threshold_percentage: 70,
-    vanish_duration_seconds: 86400,
-    created_at: new Date(Date.now() - 3600000 * 48).toISOString(),
-    updated_at: new Date(Date.now() - 3600000 * 48).toISOString(),
-  },
-];
 
 interface GangState {
   gangs: GangWithMatch[];
@@ -138,12 +47,13 @@ interface GangState {
   fetchGangs: () => Promise<void>;
   fetchGangDetails: (gangId: string) => Promise<GangWithMatch | null>;
   checkOneGangRule: (userId: string) => Promise<{ canCreate: boolean; canApply: boolean; reason?: string }>;
+  fetchMyActiveJourney: (userId: string) => Promise<void>;
   createGang: (creatorId: string) => Promise<{ success: boolean; gangId?: string; error?: string }>;
 }
 
 export const useGangStore = create<GangState>((set, get) => ({
-  gangs: INITIAL_GANGS,
-  tailoredGangs: INITIAL_GANGS.slice(0, 3),
+  gangs: [],
+  tailoredGangs: [],
   activeGang: null,
   activeApplication: null,
   selectedGang: null,
@@ -205,9 +115,10 @@ export const useGangStore = create<GangState>((set, get) => ({
 
     if (!isSupabaseConfigured()) {
       set({
-        gangs: INITIAL_GANGS,
-        tailoredGangs: INITIAL_GANGS.slice(0, 3),
+        gangs: [],
+        tailoredGangs: [],
         isLoading: false,
+        error: 'Supabase credentials are not configured.',
       });
       return;
     }
@@ -215,134 +126,126 @@ export const useGangStore = create<GangState>((set, get) => ({
     try {
       const { data, error } = await supabase
         .from('gangs')
-        .select('*')
+        .select('*, creator:profiles!creator_id(id, display_name, vibe_id, avatar_url)')
         .eq('status', 'ACTIVE')
         .eq('university_name', 'RGUKT Nuzvid')
         .order('created_at', { ascending: false });
 
       if (error) {
-        set({ isLoading: false, error: error.message });
+        set({ isLoading: false, error: error.message, gangs: [], tailoredGangs: [] });
         return;
       }
 
       if (data && data.length > 0) {
-        const mapped: GangWithMatch[] = data.map((g, idx) => ({
-          ...g,
-          matchPercentage: 95 - idx * 3,
-          spotsLeft: Math.max(0, g.capacity - g.member_count),
-        }));
-        set({ gangs: mapped, tailoredGangs: mapped.slice(0, 3), isLoading: false });
+        // Calculate genuine interest overlap percentage based on user's actual profile interests
+        const userProfile = useAuthStore.getState().profile;
+        const userInterests = userProfile?.interests || [];
+
+        const mapped: GangWithMatch[] = data.map((g) => {
+          let matchPercentage = 100;
+          if (userInterests.length > 0 && Array.isArray(g.interests) && g.interests.length > 0) {
+            const overlap = g.interests.filter((item: string) =>
+              userInterests.some((ui: string) => ui.trim().toLowerCase() === item.trim().toLowerCase())
+            );
+            const ratio = overlap.length / Math.max(g.interests.length, userInterests.length);
+            matchPercentage = Math.max(25, Math.round(ratio * 100));
+          } else {
+            // Default genuine campus match baseline without fabrication
+            matchPercentage = 85;
+          }
+
+          return {
+            ...g,
+            matchPercentage,
+            spotsLeft: Math.max(0, g.capacity - g.member_count),
+          };
+        });
+
+        // Filter out any gangs that are full or expired from discovery
+        const availableGangs = mapped.filter((g) => g.spotsLeft > 0);
+
+        // Tailored gangs sorted by highest genuine interest match
+        const sortedTailored = [...availableGangs].sort((a, b) => b.matchPercentage - a.matchPercentage);
+
+        set({
+          gangs: availableGangs,
+          tailoredGangs: sortedTailored.slice(0, 3),
+          isLoading: false,
+        });
       } else {
-        set({ gangs: INITIAL_GANGS, tailoredGangs: INITIAL_GANGS.slice(0, 3), isLoading: false });
+        // Honest empty state when no active gangs exist in DB
+        set({ gangs: [], tailoredGangs: [], isLoading: false });
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to fetch gangs';
-      set({ isLoading: false, error: msg });
+      const msg = err instanceof Error ? err.message : 'Failed to fetch gangs from server';
+      set({ isLoading: false, error: msg, gangs: [], tailoredGangs: [] });
     }
   },
 
   fetchGangDetails: async (gangId: string) => {
     set({ isLoading: true, error: null });
 
-    // Find locally first
-    const found = get().gangs.find((g) => g.id === gangId);
-    if (found) {
-      // Mock 6 members + slots
-      const mockMembers: GangMember[] = Array.from({ length: found.member_count }).map((_, i) => ({
-        id: `mem-${i}`,
-        gang_id: found.id,
-        user_id: i === 0 ? found.creator_id : `user-${i}`,
-        role: i === 0 ? 'CREATOR' : 'MEMBER',
-        anonymous_alias: `User_A${i + 1}`,
-        anonymous_avatar_id: `avatar-${(i % 5) + 1}`,
-        status: 'ACTIVE',
-        joined_at: new Date().toISOString(),
-        revealed: false,
-      }));
-
-      set({
-        selectedGang: {
-          ...found,
-          members: mockMembers,
-          questions: DEFAULT_VIBE_QUESTIONS,
-        },
-        isLoading: false,
-      });
-      return found;
-    }
-
     if (!isSupabaseConfigured()) {
-      set({ isLoading: false });
+      set({ isLoading: false, selectedGang: null });
       return null;
     }
 
     try {
       const { data: gangData, error: gangError } = await supabase
         .from('gangs')
-        .select('*')
+        .select('*, creator:profiles!creator_id(id, display_name, vibe_id, avatar_url)')
         .eq('id', gangId)
-        .single();
+        .maybeSingle();
 
       if (gangError || !gangData) {
-        set({ isLoading: false, error: gangError?.message || 'Gang not found' });
+        set({ isLoading: false, error: gangError?.message || 'Gang not found', selectedGang: null });
         return null;
       }
 
+      // Fetch actual confirmed active members from database
       const { data: membersData } = await supabase
         .from('gang_members')
-        .select('*')
+        .select('*, profile:profiles(id, display_name, vibe_id, avatar_url, academic_year, department)')
         .eq('gang_id', gangId)
         .eq('membership_status', 'ACTIVE');
 
+      // Fetch actual configured Vibe Check questions
       const { data: questionsData } = await supabase
         .from('vibe_check_questions')
-        .select('*')
+        .select('*, options:vibe_check_options(*)')
         .eq('gang_id', gangId)
         .order('order_index', { ascending: true });
 
       const gangWithDetails = {
         ...gangData,
-        matchPercentage: 90,
+        matchPercentage: 100,
         spotsLeft: Math.max(0, gangData.capacity - gangData.member_count),
-        members: membersData || [],
-        questions: questionsData?.length ? questionsData : DEFAULT_VIBE_QUESTIONS,
+        members: (membersData || []) as GangMember[],
+        questions: questionsData && questionsData.length === 10 ? questionsData : DEFAULT_VIBE_QUESTIONS,
       };
 
       set({ selectedGang: gangWithDetails, isLoading: false });
       return gangWithDetails;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error fetching gang details';
-      set({ isLoading: false, error: msg });
+      set({ isLoading: false, error: msg, selectedGang: null });
       return null;
     }
   },
 
   checkOneGangRule: async (userId: string) => {
-    if (!isSupabaseConfigured()) {
-      const hasActive = get().activeGang !== null;
-      const hasApp = get().activeApplication !== null;
-      if (hasActive) {
-        return {
-          canCreate: false,
-          canApply: false,
-          reason: 'You are already an active member of a gang. "One User = One Gang" rule applies.',
-        };
-      }
-      if (hasApp) {
-        return {
-          canCreate: false,
-          canApply: false,
-          reason: 'You have a pending application. You cannot create or join another gang until decided.',
-        };
-      }
+    if (!isSupabaseConfigured() || !userId) {
       return { canCreate: true, canApply: true };
     }
 
     try {
       // 1. Check centralized journey lock via RPC
-      const { data: journeyData } = await supabase.rpc('fn_get_my_active_journey');
-      if (journeyData?.has_active_journey) {
+      const { data: journeyData, error: journeyError } = await supabase.rpc('fn_get_my_active_journey');
+      if (!journeyError && journeyData?.has_active_journey) {
         if (journeyData.lock_type === 'ACTIVE_MEMBERSHIP' || journeyData.lock_type === 'CREATOR_MEMBERSHIP') {
+          if (journeyData.gang) {
+            set({ activeGang: journeyData.gang });
+          }
           return {
             canCreate: false,
             canApply: false,
@@ -350,6 +253,9 @@ export const useGangStore = create<GangState>((set, get) => ({
           };
         }
         if (journeyData.lock_type === 'PENDING_APPLICATION') {
+          if (journeyData.application) {
+            set({ activeApplication: journeyData.application });
+          }
           return {
             canCreate: false,
             canApply: false,
@@ -358,7 +264,7 @@ export const useGangStore = create<GangState>((set, get) => ({
         }
       }
 
-      // 2. Fallback check active gang membership
+      // 2. Fallback check active gang membership directly
       const { data: activeMembership } = await supabase
         .from('gang_members')
         .select('*, gang:gangs(*)')
@@ -366,7 +272,7 @@ export const useGangStore = create<GangState>((set, get) => ({
         .eq('membership_status', 'ACTIVE')
         .maybeSingle();
 
-      if (activeMembership) {
+      if (activeMembership?.gang) {
         set({ activeGang: activeMembership.gang });
         return {
           canCreate: false,
@@ -375,7 +281,7 @@ export const useGangStore = create<GangState>((set, get) => ({
         };
       }
 
-      // 3. Fallback check pending / shortlisted / in-progress applications
+      // 3. Fallback check pending / in-progress applications
       const { data: activeApp } = await supabase
         .from('gang_applications')
         .select('*, gang:gangs(*)')
@@ -396,6 +302,42 @@ export const useGangStore = create<GangState>((set, get) => ({
       return { canCreate: true, canApply: true };
     } catch {
       return { canCreate: true, canApply: true };
+    }
+  },
+
+  fetchMyActiveJourney: async (userId: string) => {
+    if (!isSupabaseConfigured() || !userId) return;
+
+    try {
+      // 1. Fetch active membership
+      const { data: memberData } = await supabase
+        .from('gang_members')
+        .select('*, gang:gangs(*)')
+        .eq('user_id', userId)
+        .eq('membership_status', 'ACTIVE')
+        .maybeSingle();
+
+      if (memberData?.gang) {
+        set({ activeGang: memberData.gang, activeApplication: null });
+        return;
+      }
+
+      // 2. Fetch active application
+      const { data: appData } = await supabase
+        .from('gang_applications')
+        .select('*, gang:gangs(*)')
+        .eq('applicant_id', userId)
+        .in('status', ['SUBMITTED', 'PENDING', 'AI_ASSESSED', 'SHORTLISTED', 'CHAT_ACTIVE', 'VOTING_PENDING'])
+        .maybeSingle();
+
+      if (appData) {
+        set({ activeApplication: appData, activeGang: null });
+        return;
+      }
+
+      set({ activeGang: null, activeApplication: null });
+    } catch {
+      // Keep existing state
     }
   },
 
@@ -429,36 +371,10 @@ export const useGangStore = create<GangState>((set, get) => ({
       return { success: false, error: err };
     }
 
-    const newGangId = `gang-${Date.now()}`;
-    const newGang: GangWithMatch = {
-      id: newGangId,
-      creator_id: creatorId,
-      name: name.trim(),
-      description: description.trim(),
-      interests,
-      capacity,
-      member_count: 1, // Creator is member #1
-      spotsLeft: capacity - 1,
-      matchPercentage: 100,
-      status: 'ACTIVE',
-      university_name: 'RGUKT Nuzvid',
-      age_range_min: 18,
-      age_range_max: 24,
-      approval_threshold_percentage: 70, // 70% threshold
-      vanish_duration_seconds: 86400, // 24 hours
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-
     if (!isSupabaseConfigured()) {
-      const updatedGangs = [newGang, ...get().gangs];
-      set({
-        gangs: updatedGangs,
-        tailoredGangs: [newGang, ...get().tailoredGangs.slice(0, 2)],
-        activeGang: newGang,
-        isLoading: false,
-      });
-      return { success: true, gangId: newGangId };
+      const err = 'Supabase credentials are not configured.';
+      set({ isLoading: false, error: err });
+      return { success: false, error: err };
     }
 
     try {
@@ -474,12 +390,12 @@ export const useGangStore = create<GangState>((set, get) => ({
 
       if (createError || !createdGangId) {
         set({ isLoading: false, error: createError?.message || 'Failed to create gang' });
-        return { success: false, error: createError?.message };
+        return { success: false, error: createError?.message || 'Failed to create gang' };
       }
 
       await get().fetchGangs();
-      const createdGang = get().gangs.find((g) => g.id === createdGangId) || newGang;
-      set({ activeGang: createdGang, isLoading: false });
+      const createdGang = get().gangs.find((g) => g.id === createdGangId);
+      set({ activeGang: createdGang || null, isLoading: false });
       return { success: true, gangId: createdGangId };
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error creating gang';

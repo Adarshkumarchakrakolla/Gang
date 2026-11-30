@@ -35,9 +35,9 @@ export default function VibeCheckFormScreen() {
     isLoading,
   } = useApplicationStore();
 
-  const gangId = params.gangId || selectedGang?.id || 'gang-late-night-talks';
-  const gangName = selectedGang?.name || 'Late Night Talks';
-  const interests = selectedGang?.interests || ['Chat', 'Movies', 'Life'];
+  const gangId = (Array.isArray(params.gangId) ? params.gangId[0] : params.gangId) || selectedGang?.id || '';
+  const gangName = selectedGang?.name || 'Vibe Check';
+  const interests = selectedGang?.interests || ['Campus', 'Community'];
 
   const [localError, setLocalError] = useState<string | null>(null);
   const [focusedQuestionId, setFocusedQuestionId] = useState<string | null>(null);
@@ -51,7 +51,13 @@ export default function VibeCheckFormScreen() {
 
   const handleSubmit = async () => {
     setLocalError(null);
-    const userId = user?.id || 'guest-user-id';
+    if (!user?.id) {
+      triggerHaptic('warning');
+      playSound('error');
+      setLocalError('You must be signed in with your RGUKT institutional email to apply.');
+      return;
+    }
+    const userId = user.id;
 
     // Validation: check if all 10 questions are answered
     if (answeredCount < 10) {

@@ -22,20 +22,25 @@ export default function GangDetailsScreen() {
   const { user } = useAuthStore();
   const { selectedGang, fetchGangDetails, checkOneGangRule } = useGangStore();
 
-  const gangId = params.id || 'gang-late-night-talks';
+  const gangId = (Array.isArray(params.id) ? params.id[0] : params.id) || '';
 
   useEffect(() => {
-    fetchGangDetails(gangId);
+    if (gangId) {
+      fetchGangDetails(gangId);
+    }
   }, [gangId, fetchGangDetails]);
 
   const gang = selectedGang;
   const capacity = gang?.capacity || 8;
-  const memberCount = gang?.member_count || 6;
+  const memberCount = (gang as any)?.members?.length || 1;
   const spotsLeft = Math.max(0, capacity - memberCount);
 
   const handleRequestToJoin = async () => {
-    const userId = user?.id || 'guest-user-id';
-    const ruleCheck = await checkOneGangRule(userId);
+    if (!user?.id) {
+      Alert.alert('Sign In Required', 'Please sign in with your RGUKT institutional email to join a gang.');
+      return;
+    }
+    const ruleCheck = await checkOneGangRule(user.id);
 
     if (!ruleCheck.canApply) {
       Alert.alert('One User = One Gang Rule', ruleCheck.reason);
@@ -51,7 +56,7 @@ export default function GangDetailsScreen() {
         {
           text: 'Start Vibe Check →',
           onPress: () => {
-            router.push('/applications');
+            router.push(`/vibe-check/${gangId}` as any);
           },
         },
       ]
@@ -90,9 +95,9 @@ export default function GangDetailsScreen() {
         {/* Hero Banner Card */}
         <View style={styles.heroBanner}>
           <View style={styles.heroTextContent}>
-            <Text style={styles.heroTitle}>{gang?.name || 'Late Night Talks'}</Text>
+            <Text style={styles.heroTitle}>{gang?.name || 'Gang Details'}</Text>
             <Text style={styles.heroTags}>
-              {gang?.interests?.join(' • ') || 'Chat • Memes • Life'}
+              {gang?.interests?.join(' • ') || 'Campus Circle'}
             </Text>
           </View>
 

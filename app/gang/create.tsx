@@ -47,7 +47,12 @@ export default function CreateGangScreen() {
 
   useEffect(() => {
     async function verifyEligibility() {
-      const res = await checkOneGangRule(user?.id || 'guest-user-id');
+      if (!user?.id) {
+        setCanCreate(false);
+        setRuleReason('Please log in with your RGUKT email to create a gang.');
+        return;
+      }
+      const res = await checkOneGangRule(user.id);
       setCanCreate(res.canCreate);
       if (!res.canCreate && res.reason) {
         setRuleReason(res.reason);

@@ -48,24 +48,20 @@ export default function EditProfileScreen() {
   const router = useRouter();
   const { profile, updateProfile } = useAuthStore();
 
-  const [displayName, setDisplayName] = useState(profile?.display_name || 'Adarsh Varma');
-  const [bio, setBio] = useState(
-    profile?.bio || 'Love coding, campus chai, and late night discussions. 😄'
-  );
+  const [displayName, setDisplayName] = useState(profile?.display_name || '');
+  const [bio, setBio] = useState(profile?.bio || '');
   const [avatarUrl, setAvatarUrl] = useState(
     profile?.avatar_url || 'https://api.dicebear.com/7.x/bottts/png?seed=gang_1'
   );
   const [interests, setInterests] = useState<string[]>(
-    profile?.interests?.length
-      ? profile.interests
-      : ['Coding', 'Gaming', 'Music', 'Chai']
+    profile?.interests?.length ? profile.interests : []
   );
 
   const [avatarModalVisible, setAvatarModalVisible] = useState(false);
   const [interestModalVisible, setInterestModalVisible] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
-  const vibeId = profile?.vibe_id || 'GANG#4827';
+  const vibeId = profile?.vibe_id || (profile?.id ? `GANG#${profile.id.substring(0, 4).toUpperCase()}` : 'GANG#MEMBER');
 
   const handleRemoveInterest = (tag: string) => {
     setInterests(interests.filter((i) => i !== tag));

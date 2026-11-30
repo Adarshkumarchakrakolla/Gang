@@ -19,26 +19,42 @@ import { useGangStore } from '../../store/gangStore';
 export default function MeetupHubScreen() {
   const router = useRouter();
   const { gangId } = useLocalSearchParams();
-  const gId = (Array.isArray(gangId) ? gangId[0] : gangId) || 'g-1';
+  const gId = (Array.isArray(gangId) ? gangId[0] : gangId) || '';
 
-  const { gangs } = useGangStore();
-  const currentGang = gangs.find((g) => g.id === gId) || {
-    name: 'Midnight Coders',
-    id: gId,
-  };
+  const { gangs, fetchGangDetails } = useGangStore();
+  const [fetchedGang, setFetchedGang] = useState<any>(null);
+  const currentGang = gangs.find((g) => g.id === gId) || fetchedGang || null;
 
-  const { getPlan, toggleContactSharing } = useMeetupStore();
+  const { fetchPlan, getPlan, toggleContactSharing } = useMeetupStore();
   const plan = getPlan(gId);
 
-  // 24 hour countdown timer
-  const [secondsRemaining, setSecondsRemaining] = useState(23 * 3600 + 51 * 60 + 30);
+  const [secondsRemaining, setSecondsRemaining] = useState(86400);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setSecondsRemaining((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
+    if (gId) {
+      fetchPlan(gId);
+      if (!gangs.some((g) => g.id === gId)) {
+        fetchGangDetails(gId).then((g) => {
+          if (g) setFetchedGang(g);
+        });
+      }
+    }
+  }, [gId, gangs, fetchPlan, fetchGangDetails]);
+
+  // Real countdown timer based on gang.expires_at
+  useEffect(() => {
+    if (!currentGang?.expires_at) return;
+
+    const calculateRemaining = () => {
+      const expiryMs = new Date(currentGang.expires_at).getTime();
+      const diffSecs = Math.max(0, Math.floor((expiryMs - Date.now()) / 1000));
+      setSecondsRemaining(diffSecs);
+    };
+
+    calculateRemaining();
+    const timer = setInterval(calculateRemaining, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [currentGang?.expires_at]);
 
   const formatCountdown = (totalSeconds: number) => {
     const hours = Math.floor(totalSeconds / 3600);
@@ -52,9 +68,11 @@ export default function MeetupHubScreen() {
   const handleShareWhatsApp = () => {
     toggleContactSharing(gId);
     Alert.alert(
-      'WhatsApp Group Link',
-      `Gang WhatsApp group link copied!\n${plan.whatsappLink}\n\nAll 8 members have consented to contact exchange.`,
-      [{ text: 'Great!' }]
+      'Contact Sharing Status',
+      plan.contactSharingConsent
+        ? 'Contact sharing enabled! Other verified members will now be able to view your campus contact.'
+        : 'Contact sharing disabled.',
+      [{ text: 'OK' }]
     );
   };
 
@@ -73,7 +91,7 @@ export default function MeetupHubScreen() {
         <View style={styles.headerTitleContainer}>
           <Text style={styles.headerTitle}>Meetup Hub</Text>
           <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {currentGang.name} • 24h Window
+            {currentGang?.name || 'Gang Circle'} • 24h Window
           </Text>
         </View>
 

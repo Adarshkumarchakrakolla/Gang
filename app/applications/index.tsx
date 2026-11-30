@@ -168,7 +168,7 @@ export default function MyApplicationsScreen() {
             {displayedList.map((app) => (
               <View key={app.id} style={styles.appCard}>
                 <View style={styles.appCardHeader}>
-                  <Text style={styles.appGangName}>{app.gang?.name || 'Late Night Talks'}</Text>
+                  <Text style={styles.appGangName}>{app.gang?.name || 'Campus Gang'}</Text>
                   <View
                     style={[
                       styles.statusBadge,
@@ -181,7 +181,7 @@ export default function MyApplicationsScreen() {
                   </View>
                 </View>
                 <Text style={styles.appMeta}>
-                  Alias: {app.anonymous_alias} • AI Match: {app.ai_compatibility_score || 92}%
+                  Alias: {app.anonymous_alias} • Match: {app.ai_compatibility_score !== null && app.ai_compatibility_score !== undefined ? `${app.ai_compatibility_score}%` : 'In Review'}
                 </Text>
                 <Text style={styles.appSummary}>
                   {app.ai_summary || 'Your Vibe Check is currently being reviewed by the gang.'}

@@ -14,10 +14,18 @@ import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/t
 import { RetroLogo } from '../../components/RetroLogo';
 import { RetroButton } from '../../components/RetroButton';
 import { useApplicationStore } from '../../store/applicationStore';
+import { useGangStore } from '../../store/gangStore';
+import { useAuthStore } from '../../store/authStore';
 
 export default function ShortlistedMembersScreen() {
   const router = useRouter();
+  const { user } = useAuthStore();
+  const { activeGang, gangs } = useGangStore();
   const { creatorApplicants } = useApplicationStore();
+
+  const managedGang = activeGang || gangs.find((g) => g.creator_id === user?.id) || null;
+  const gangId = managedGang?.id || 'active';
+  const gangTags = managedGang?.interests || (managedGang as any)?.tags || ['Campus', 'RGUKT'];
 
   const shortlistedList = creatorApplicants.filter((a) => a.status === 'SHORTLISTED');
 
@@ -25,14 +33,14 @@ export default function ShortlistedMembersScreen() {
     // Navigates to the shared anonymous room
     router.push({
       pathname: '/chat/[id]',
-      params: { id: 'gang-late-night-talks' },
+      params: { id: gangId },
     });
   };
 
   const handleMoveToMutualApproval = () => {
     Alert.alert(
       'Move to Mutual Approval?',
-      'All shortlisted candidates and existing gang members will be invited to cast their mutual approval vote. Identifies will only be revealed if 70% approve AND the applicant agrees.',
+      'All shortlisted candidates and existing gang members will be invited to cast their mutual approval vote. Identities will only be revealed if 70% approve AND the applicant agrees.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -40,7 +48,7 @@ export default function ShortlistedMembersScreen() {
           onPress: () => {
             router.push({
               pathname: '/chat/[id]',
-              params: { id: 'gang-late-night-talks', step: 'mutual-approval' },
+              params: { id: gangId, step: 'mutual-approval' },
             });
           },
         },
@@ -83,14 +91,16 @@ export default function ShortlistedMembersScreen() {
           </View>
           <View style={styles.bannerInfoCol}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Text style={styles.gangTitle}>Late Night Talks</Text>
+              <Text style={styles.gangTitle}>{managedGang?.name || 'Your Gang'}</Text>
               <View style={styles.adminBadge}>
                 <Text style={styles.adminBadgeText}>👑 You are Admin</Text>
               </View>
             </View>
-            <Text style={styles.gangDesc}>For chill talks, movies and real friends.</Text>
+            <Text style={styles.gangDesc}>
+              {managedGang?.description || 'Review shortlisted members and initiate anonymous chats.'}
+            </Text>
             <View style={styles.tagsRow}>
-              {['Movies', 'Gaming', 'Music', 'Chill'].map((t, idx) => (
+              {gangTags.map((t: string, idx: number) => (
                 <View key={idx} style={styles.tagPill}>
                   <Text style={styles.tagText}>{t}</Text>
                 </View>
@@ -180,52 +190,64 @@ export default function ShortlistedMembersScreen() {
             </Text>
           </View>
 
-          <View style={styles.participantsList}>
-            {shortlistedList.map((cand) => (
-              <View key={cand.id} style={styles.candRow}>
-                {/* Anonymous Avatar */}
-                <View style={styles.candAvatar}>
-                  <Text style={{ fontSize: 22 }}>
-                    {cand.anonymous_avatar_id === 'avatar-3'
-                      ? '🎧'
-                      : cand.anonymous_avatar_id === 'avatar-4'
-                      ? '🕶️'
-                      : '🧢'}
-                  </Text>
-                </View>
-
-                {/* Candidate Info */}
-                <View style={styles.candInfoCol}>
-                  <Text style={styles.candAlias}>{cand.anonymous_alias}</Text>
-                  <View style={styles.candTagsRow}>
-                    {cand.tags.map((t, idx) => (
-                      <View key={idx} style={styles.candTagPill}>
-                        <Text style={styles.candTagText}>{t}</Text>
-                      </View>
-                    ))}
+          {shortlistedList.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyEmoji}>👥</Text>
+              <Text style={styles.emptyTitle}>No Shortlisted Candidates</Text>
+              <Text style={styles.emptySubtitle}>
+                Review applicant vibe checks and shortlist candidates to begin anonymous chats here.
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.participantsList}>
+              {shortlistedList.map((cand) => (
+                <View key={cand.id} style={styles.candRow}>
+                  {/* Anonymous Avatar */}
+                  <View style={styles.candAvatar}>
+                    <Text style={{ fontSize: 22 }}>
+                      {cand.anonymous_avatar_id === 'avatar-3'
+                        ? '🎧'
+                        : cand.anonymous_avatar_id === 'avatar-4'
+                        ? '🕶️'
+                        : '🧢'}
+                    </Text>
                   </View>
-                </View>
 
-                {/* Start Chat Button */}
-                <TouchableOpacity
-                  style={styles.startChatBtn}
-                  onPress={handleStartChat}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="chatbubble-outline" size={14} color={COLORS.textPrimary} style={{ marginRight: 4 }} />
-                  <Text style={styles.startChatText}>Start Chat</Text>
-                </TouchableOpacity>
-              </View>
-            ))}
-          </View>
+                  {/* Candidate Info */}
+                  <View style={styles.candInfoCol}>
+                    <Text style={styles.candAlias}>{cand.anonymous_alias}</Text>
+                    <View style={styles.candTagsRow}>
+                      {cand.tags.map((t, idx) => (
+                        <View key={idx} style={styles.candTagPill}>
+                          <Text style={styles.candTagText}>{t}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+
+                  {/* Start Chat Button */}
+                  <TouchableOpacity
+                    style={styles.startChatBtn}
+                    onPress={handleStartChat}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="chatbubble-outline" size={14} color={COLORS.textPrimary} style={{ marginRight: 4 }} />
+                    <Text style={styles.startChatText}>Start Chat</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
 
         {/* Main CTA: Move to Mutual Approval */}
-        <RetroButton
-          title="🧑‍🤝‍🧑 Move to Mutual Approval →"
-          onPress={handleMoveToMutualApproval}
-          style={styles.mainCta}
-        />
+        {shortlistedList.length > 0 && (
+          <RetroButton
+            title="🧑‍🤝‍🧑 Move to Mutual Approval →"
+            onPress={handleMoveToMutualApproval}
+            style={styles.mainCta}
+          />
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -537,5 +559,28 @@ const styles = StyleSheet.create({
   mainCta: {
     width: '100%',
     marginBottom: SPACING.xl,
+  },
+  emptyContainer: {
+    padding: SPACING.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyEmoji: {
+    fontSize: 32,
+    marginBottom: SPACING.xs,
+  },
+  emptyTitle: {
+    fontFamily: TYPOGRAPHY.fontFamily.bold,
+    fontSize: TYPOGRAPHY.size.sm,
+    fontWeight: '900',
+    color: COLORS.textPrimary,
+    marginBottom: 4,
+  },
+  emptySubtitle: {
+    fontFamily: TYPOGRAPHY.fontFamily.regular,
+    fontSize: TYPOGRAPHY.size.xs,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 16,
   },
 });

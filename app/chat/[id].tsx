@@ -139,9 +139,9 @@ export default function AnonymousRoomScreen() {
   const { id } = useLocalSearchParams();
   const roomId = (Array.isArray(id) ? id[0] : id) || 'default';
 
-  const { gangs } = useGangStore();
-  const currentGang = gangs.find((g) => g.id === roomId) || {
-    name: 'Midnight Coders',
+  const { activeGang, gangs } = useGangStore();
+  const currentGang = gangs.find((g) => g.id === roomId) || (activeGang?.id === roomId ? activeGang : null) || {
+    name: activeGang?.name || 'Anonymous Chat',
     id: roomId,
   };
 

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { GangApplication, ApplicationStatus } from '../types/database';
-import { DEFAULT_VIBE_QUESTIONS, VibeQuestion } from '../types/questionnaire';
+import { VibeQuestion } from '../types/questionnaire';
 
 export interface VibeAnswers {
   [questionId: string]: string;
@@ -16,165 +16,10 @@ export interface ApplicantDetail extends GangApplication {
     question: VibeQuestion;
     answer: string;
   }[];
-  ai_score: number;
+  ai_score: number | null;
   ai_strengths: string[];
   tags: string[];
 }
-
-export const MOCK_APPLICANTS: ApplicantDetail[] = [
-  {
-    id: 'app-01',
-    gang_id: 'gang-late-night-talks',
-    applicant_id: 'user-cand-1',
-    status: 'PENDING',
-    anonymous_alias: 'Applicant #A217',
-    anonymous_avatar_id: 'avatar-1',
-    ai_compatibility_score: 92,
-    ai_score: 92,
-    ai_summary: 'High overlap in Late Night conversations, gaming, and movie tastes.',
-    tags: ['Movies', 'Gaming', 'Memes'],
-    age: 20,
-    academic_year: '3rd Year',
-    department: 'CSE',
-    created_at: new Date(Date.now() - 3600000 * 2).toISOString(),
-    updated_at: new Date(Date.now() - 3600000 * 2).toISOString(),
-    ai_strengths: [
-      'Shared interest in movies & gaming',
-      'High conversational responsiveness',
-      'Aligned campus schedule',
-    ],
-    answers: DEFAULT_VIBE_QUESTIONS.map((q, idx) => ({
-      question: q,
-      answer:
-        idx === 0
-          ? 'Watching movies/series'
-          : idx === 1
-          ? 'Comedy'
-          : idx === 2
-          ? 'Gaming'
-          : idx === 3
-          ? 'Funny'
-          : idx === 4
-          ? 'Gaming, building indie games, and midnight Discord calls.'
-          : idx === 5
-          ? 'Chill people who do not take life too seriously and love deep talks.'
-          : idx === 6
-          ? 'Everything from campus tea to sci-fi theories and anime.'
-          : idx === 7
-          ? 'A crew that hangs out at the cafeteria, studies together before exams, and goes on spontaneous late-night walks.'
-          : idx === 8
-          ? 'Talk things out calmly and crack a joke to ease tension.'
-          : 'I want to meet genuine friends on campus outside my classroom!',
-    })),
-  },
-  {
-    id: 'app-02',
-    gang_id: 'gang-late-night-talks',
-    applicant_id: 'user-cand-2',
-    status: 'PENDING',
-    anonymous_alias: 'Applicant #A218',
-    anonymous_avatar_id: 'avatar-2',
-    ai_compatibility_score: 87,
-    ai_score: 87,
-    ai_summary: 'Passionate about travel, acoustic music, and college life.',
-    tags: ['Music', 'Travel', 'Books'],
-    age: 19,
-    academic_year: '2nd Year',
-    department: 'ECE',
-    created_at: new Date(Date.now() - 3600000 * 5).toISOString(),
-    updated_at: new Date(Date.now() - 3600000 * 5).toISOString(),
-    ai_strengths: ['Great emotional quotient', 'Deep reader and traveler'],
-    answers: DEFAULT_VIBE_QUESTIONS.map((q, idx) => ({
-      question: q,
-      answer:
-        idx === 0
-          ? 'Chill at hostel'
-          : idx === 1
-          ? 'Drama'
-          : idx === 2
-          ? 'Reading'
-          : idx === 3
-          ? 'Calm'
-          : 'Reading novels, playing guitar, and exploring nature.',
-    })),
-  },
-  {
-    id: 'app-03',
-    gang_id: 'gang-late-night-talks',
-    applicant_id: 'user-cand-3',
-    status: 'SHORTLISTED',
-    anonymous_alias: 'Candidate #A07',
-    anonymous_avatar_id: 'avatar-3',
-    ai_compatibility_score: 92,
-    ai_score: 92,
-    ai_summary: 'Loves late night movies and long chats.',
-    tags: ['Movies', 'Gaming', 'Music'],
-    age: 21,
-    academic_year: '4th Year',
-    department: 'MECH',
-    created_at: new Date(Date.now() - 3600000 * 8).toISOString(),
-    updated_at: new Date(Date.now() - 3600000 * 8).toISOString(),
-    ai_strengths: ['Outgoing and social', 'Extensive knowledge of films'],
-    answers: [],
-  },
-  {
-    id: 'app-04',
-    gang_id: 'gang-late-night-talks',
-    applicant_id: 'user-cand-4',
-    status: 'SHORTLISTED',
-    anonymous_alias: 'Candidate #A03',
-    anonymous_avatar_id: 'avatar-4',
-    ai_compatibility_score: 88,
-    ai_score: 88,
-    ai_summary: 'Enjoys deep conversations and calm hangouts.',
-    tags: ['Reading', 'Chill', 'Music'],
-    age: 20,
-    academic_year: '3rd Year',
-    department: 'CSE',
-    created_at: new Date(Date.now() - 3600000 * 10).toISOString(),
-    updated_at: new Date(Date.now() - 3600000 * 10).toISOString(),
-    ai_strengths: ['Calm presence', 'Compassionate listener'],
-    answers: [],
-  },
-  {
-    id: 'app-05',
-    gang_id: 'gang-late-night-talks',
-    applicant_id: 'user-cand-5',
-    status: 'SHORTLISTED',
-    anonymous_alias: 'Candidate #A11',
-    anonymous_avatar_id: 'avatar-5',
-    ai_compatibility_score: 76,
-    ai_score: 76,
-    ai_summary: 'Likes tech, games and random late night talks.',
-    tags: ['Coding', 'Gaming', 'Chill'],
-    age: 20,
-    academic_year: '3rd Year',
-    department: 'CSE',
-    created_at: new Date(Date.now() - 3600000 * 14).toISOString(),
-    updated_at: new Date(Date.now() - 3600000 * 14).toISOString(),
-    ai_strengths: ['Hackathon enthusiast', 'Gamer'],
-    answers: [],
-  },
-  {
-    id: 'app-06',
-    gang_id: 'gang-late-night-talks',
-    applicant_id: 'user-cand-6',
-    status: 'SHORTLISTED',
-    anonymous_alias: 'Candidate #A05',
-    anonymous_avatar_id: 'avatar-1',
-    ai_compatibility_score: 72,
-    ai_score: 72,
-    ai_summary: 'Travels often and loves capturing moments.',
-    tags: ['Travel', 'Photography', 'Music'],
-    age: 22,
-    academic_year: '4th Year',
-    department: 'CIVIL',
-    created_at: new Date(Date.now() - 3600000 * 18).toISOString(),
-    updated_at: new Date(Date.now() - 3600000 * 18).toISOString(),
-    ai_strengths: ['Visual artist', 'Adventurous'],
-    answers: [],
-  },
-];
 
 interface ApplicationState {
   currentAnswers: VibeAnswers;
@@ -200,21 +45,10 @@ interface ApplicationState {
 }
 
 export const useApplicationStore = create<ApplicationState>((set, get) => ({
-  currentAnswers: {
-    q1: 'Watching movies/series',
-    q2: 'Comedy',
-    q3: 'Gaming',
-    q4: 'Funny',
-    q5: 'Chill, curious, and a good listener who loves campus discussions.',
-    q6: 'People who are passionate, warm, and love spending time with friends.',
-    q7: 'Movies, tech breakthroughs, personal experiences, and aspirations.',
-    q8: 'A close circle of friends that eats together, chills at late hours, and supports each other during exam weeks.',
-    q9: 'Take a step back, hear all viewpoints, and resolve things with open dialogue.',
-    q10: 'The vibe matches my interests and I want to find genuine friends at RGUKT Nuzvid.',
-  },
+  currentAnswers: {},
   myApplications: [],
-  creatorApplicants: MOCK_APPLICANTS,
-  selectedApplicant: MOCK_APPLICANTS[0],
+  creatorApplicants: [],
+  selectedApplicant: null,
   isLoading: false,
   error: null,
 
@@ -233,59 +67,70 @@ export const useApplicationStore = create<ApplicationState>((set, get) => ({
     set({ isLoading: true, error: null });
     const answers = get().currentAnswers;
 
-    // Check completeness
-    const answeredCount = Object.keys(answers).length;
-    if (answeredCount < 10) {
-      const err = `Please answer all 10 questions. (${answeredCount}/10 completed)`;
+    if (!isSupabaseConfigured()) {
+      const err = 'Supabase credentials are not configured.';
       set({ isLoading: false, error: err });
       return { success: false, error: err };
     }
 
-    const calculatedAiScore = Math.floor(82 + Math.random() * 15); // e.g. 82% to 97%
-    const alias = `Applicant #A${Math.floor(100 + Math.random() * 900)}`;
-
-    const newApp: GangApplication = {
-      id: `app-${Date.now()}`,
-      gang_id: gangId,
-      applicant_id: applicantId,
-      status: 'PENDING',
-      anonymous_alias: alias,
-      anonymous_avatar_id: `avatar-${Math.floor(1 + Math.random() * 5)}`,
-      ai_compatibility_score: calculatedAiScore,
-      ai_summary: 'Strong match on campus culture, shared weekend vibes, and movie tastes.',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-
-    if (!isSupabaseConfigured()) {
-      set((state) => ({
-        myApplications: [newApp, ...state.myApplications],
-        isLoading: false,
-      }));
-      return { success: true, applicationId: newApp.id };
-    }
-
     try {
-      // Formatted answers array for atomic RPC submission
-      const formattedAnswers = Object.entries(answers).map(([qId, ansVal], index) => {
-        const qNum = index + 1;
-        const isMcq = qNum <= 4;
-        const isShort = qNum >= 5 && qNum <= 7;
+      // 1. Fetch real questions configured for this gang to resolve DB IDs and types
+      let { data: questions } = await supabase
+        .from('vibe_check_questions')
+        .select('id, question_number, question_type, options:vibe_check_options(id, option_text)')
+        .eq('gang_id', gangId)
+        .order('question_number', { ascending: true });
+
+      // Fallback: if gang does not have questions tied directly by gang_id, check template
+      if (!questions || questions.length !== 10) {
+        const { data: templateQuestions } = await supabase
+          .from('vibe_check_questions')
+          .select('id, question_number, question_type, options:vibe_check_options(id, option_text)')
+          .order('question_number', { ascending: true })
+          .limit(10);
+        questions = templateQuestions;
+      }
+
+      // Check that all 10 questions are answered
+      const answeredKeys = Object.keys(answers).filter((k) => (answers[k] || '').trim().length > 0);
+      if (answeredKeys.length < 10) {
+        const err = `Please answer all 10 questions. (${answeredKeys.length}/10 completed)`;
+        set({ isLoading: false, error: err });
+        return { success: false, error: err };
+      }
+
+      // Format answers using actual question rows from DB
+      const formattedAnswers = (questions || []).map((q, idx) => {
+        const qKey = answers[q.id] !== undefined ? q.id : `q${q.question_number || idx + 1}`;
+        const answerText = answers[qKey] || answers[q.id] || answers[Object.keys(answers)[idx]] || '';
+
+        const isMcq = q.question_type === 'MCQ' || (idx + 1 <= 4);
+        let selectedOptionId: string | null = null;
+
+        if (isMcq && q.options && q.options.length > 0) {
+          const matchOpt = q.options.find(
+            (o: any) => o.option_text === answerText || o.id === answerText
+          );
+          selectedOptionId = matchOpt ? matchOpt.id : q.options[0]?.id || null;
+        }
+
         return {
-          question_id: qId,
-          question_number: qNum,
-          question_type: isMcq ? 'MCQ' : isShort ? 'SHORT_ANSWER' : 'LONG_ANSWER',
-          selected_option_id: isMcq ? (ansVal || null) : null,
-          text_answer: isMcq ? null : (ansVal || null),
+          question_id: q.id,
+          question_number: q.question_number || (idx + 1),
+          question_type: isMcq ? 'MCQ' : (idx + 1 <= 7 ? 'SHORT_ANSWER' : 'LONG_ANSWER'),
+          selected_option_id: isMcq ? selectedOptionId : null,
+          text_answer: isMcq ? null : answerText.trim(),
         };
       });
 
-      // Atomic RPC transaction (enforces capacity check, 10-question distribution, journey lock, atomic rollback)
+      const alias = `Applicant #A${Math.floor(100 + Math.random() * 900)}`;
+
+      // Execute atomic RPC procedure (enforces capacity, journey lock, and 10-answer integrity)
       const { data: rpcData, error: rpcError } = await supabase.rpc('fn_submit_vibe_check', {
         p_applicant_id: applicantId,
         p_gang_id: gangId,
         p_alias: alias,
-        p_avatar_id: newApp.anonymous_avatar_id,
+        p_avatar_id: '🎭',
         p_answers: formattedAnswers,
       });
 
@@ -295,15 +140,8 @@ export const useApplicationStore = create<ApplicationState>((set, get) => ({
         return { success: false, error: errorMsg };
       }
 
-      const createdApp: GangApplication = {
-        ...newApp,
-        id: rpcData.application_id,
-        status: 'SUBMITTED',
-      };
-      set((state) => ({
-        myApplications: [createdApp, ...state.myApplications],
-        isLoading: false,
-      }));
+      set({ currentAnswers: {}, isLoading: false, error: null });
+      await get().fetchMyApplications(applicantId);
       return { success: true, applicationId: rpcData.application_id };
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to submit vibe check';
@@ -314,8 +152,8 @@ export const useApplicationStore = create<ApplicationState>((set, get) => ({
 
   fetchMyApplications: async (userId: string) => {
     set({ isLoading: true });
-    if (!isSupabaseConfigured()) {
-      set({ isLoading: false });
+    if (!isSupabaseConfigured() || !userId) {
+      set({ myApplications: [], isLoading: false });
       return;
     }
 
@@ -324,103 +162,186 @@ export const useApplicationStore = create<ApplicationState>((set, get) => ({
         .from('gang_applications')
         .select('*, gang:gangs(*)')
         .eq('applicant_id', userId)
-        .order('created_at', { ascending: false });
+        .order('submitted_at', { ascending: false });
 
       if (!error && data) {
         set({ myApplications: data as GangApplication[], isLoading: false });
       } else {
-        set({ isLoading: false });
+        set({ myApplications: [], isLoading: false });
       }
     } catch {
-      set({ isLoading: false });
+      set({ myApplications: [], isLoading: false });
     }
   },
 
   fetchCreatorApplicants: async (gangId: string) => {
     set({ isLoading: true });
-    if (!isSupabaseConfigured()) {
-      set({ creatorApplicants: MOCK_APPLICANTS, isLoading: false });
+    if (!isSupabaseConfigured() || !gangId) {
+      set({ creatorApplicants: [], isLoading: false });
       return;
     }
 
     try {
       const { data, error } = await supabase
         .from('gang_applications')
-        .select('*')
+        .select('*, applicant:profiles!applicant_id(id, display_name, academic_year, department, age)')
         .eq('gang_id', gangId)
-        .order('created_at', { ascending: false });
+        .order('submitted_at', { ascending: false });
 
       if (!error && data && data.length > 0) {
-        const mapped = data.map((d) => ({
+        const mapped: ApplicantDetail[] = data.map((d: any) => ({
           ...d,
-          ai_score: d.ai_compatibility_score || 85,
-          tags: ['Movies', 'Gaming', 'Chill'],
+          applicant_name: d.applicant?.display_name,
+          age: d.applicant?.age,
+          department: d.applicant?.department,
+          academic_year: d.applicant?.academic_year,
+          ai_score: d.ai_compatibility_score !== undefined ? d.ai_compatibility_score : null,
+          tags: ['Campus Student', d.applicant?.department || 'General'],
           answers: [],
-          ai_strengths: ['Campus compatibility', 'Active student'],
+          ai_strengths: d.ai_summary ? [d.ai_summary] : ['Application in review'],
         }));
-        set({ creatorApplicants: mapped as ApplicantDetail[], isLoading: false });
+        set({ creatorApplicants: mapped, isLoading: false });
       } else {
-        set({ creatorApplicants: MOCK_APPLICANTS, isLoading: false });
+        set({ creatorApplicants: [], isLoading: false });
       }
     } catch {
-      set({ creatorApplicants: MOCK_APPLICANTS, isLoading: false });
+      set({ creatorApplicants: [], isLoading: false });
     }
   },
 
   fetchApplicantDetail: async (applicationId: string) => {
-    const found = get().creatorApplicants.find((a) => a.id === applicationId);
-    if (found) {
-      set({ selectedApplicant: found });
-      return found;
+    if (!isSupabaseConfigured() || !applicationId) {
+      return null;
     }
-    return MOCK_APPLICANTS[0];
+
+    try {
+      const { data, error } = await supabase
+        .from('gang_applications')
+        .select(`
+          *,
+          applicant:profiles!applicant_id(id, display_name, academic_year, department, age),
+          answers:vibe_check_answers(
+            id,
+            text_answer,
+            selected_option_id,
+            question:vibe_check_questions(
+              id,
+              question_number,
+              question_type,
+              question_text,
+              max_characters,
+              is_required,
+              options:vibe_check_options(id, option_text)
+            )
+          )
+        `)
+        .eq('id', applicationId)
+        .maybeSingle();
+
+      if (error || !data) {
+        return null;
+      }
+
+      const formattedAnswers = (data.answers || []).map((ans: any) => {
+        let answerText = ans.text_answer || '';
+        if (ans.selected_option_id && ans.question?.options) {
+          const selectedOpt = ans.question.options.find((o: any) => o.id === ans.selected_option_id);
+          if (selectedOpt) answerText = selectedOpt.option_text;
+        }
+
+        return {
+          question: {
+            id: ans.question?.id,
+            prompt: ans.question?.question_text,
+            type: ans.question?.question_type === 'MCQ' ? 'mcq' : ans.question?.question_type === 'SHORT_ANSWER' ? 'short' : 'long',
+            options: (ans.question?.options || []).map((o: any) => o.option_text),
+          },
+          answer: answerText,
+        };
+      });
+
+      const detail: ApplicantDetail = {
+        ...data,
+        applicant_name: data.applicant?.display_name,
+        age: data.applicant?.age,
+        department: data.applicant?.department,
+        academic_year: data.applicant?.academic_year,
+        ai_score: data.ai_compatibility_score !== undefined ? data.ai_compatibility_score : null,
+        tags: [data.applicant?.department || 'General', data.applicant?.academic_year || 'Student'],
+        answers: formattedAnswers,
+        ai_strengths: data.ai_summary ? [data.ai_summary] : ['Application in review'],
+      };
+
+      set({ selectedApplicant: detail });
+      return detail;
+    } catch {
+      return null;
+    }
   },
 
   shortlistApplicant: async (applicationId: string) => {
-    set((state) => ({
-      creatorApplicants: state.creatorApplicants.map((a) =>
-        a.id === applicationId ? { ...a, status: 'SHORTLISTED' as ApplicationStatus } : a
-      ),
-    }));
+    if (!isSupabaseConfigured()) return false;
 
-    if (isSupabaseConfigured()) {
-      await supabase
+    try {
+      const { error } = await supabase
         .from('gang_applications')
-        .update({ status: 'SHORTLISTED' })
+        .update({ status: 'SHORTLISTED', reviewed_at: new Date().toISOString() })
         .eq('id', applicationId);
+
+      if (error) return false;
+
+      set((state) => ({
+        creatorApplicants: state.creatorApplicants.map((a) =>
+          a.id === applicationId ? { ...a, status: 'SHORTLISTED' as ApplicationStatus } : a
+        ),
+      }));
+      return true;
+    } catch {
+      return false;
     }
-    return true;
   },
 
   acceptApplicant: async (applicationId: string) => {
-    set((state) => ({
-      creatorApplicants: state.creatorApplicants.map((a) =>
-        a.id === applicationId ? { ...a, status: 'ACCEPTED' as ApplicationStatus } : a
-      ),
-    }));
+    if (!isSupabaseConfigured()) return false;
 
-    if (isSupabaseConfigured()) {
-      await supabase
+    try {
+      const { error } = await supabase
         .from('gang_applications')
-        .update({ status: 'ACCEPTED' })
+        .update({ status: 'ACCEPTED', reviewed_at: new Date().toISOString() })
         .eq('id', applicationId);
+
+      if (error) return false;
+
+      set((state) => ({
+        creatorApplicants: state.creatorApplicants.map((a) =>
+          a.id === applicationId ? { ...a, status: 'ACCEPTED' as ApplicationStatus } : a
+        ),
+      }));
+      return true;
+    } catch {
+      return false;
     }
-    return true;
   },
 
   rejectApplicant: async (applicationId: string) => {
-    set((state) => ({
-      creatorApplicants: state.creatorApplicants.map((a) =>
-        a.id === applicationId ? { ...a, status: 'REJECTED' as ApplicationStatus } : a
-      ),
-    }));
+    if (!isSupabaseConfigured()) return false;
 
-    if (isSupabaseConfigured()) {
-      await supabase
+    try {
+      const { error } = await supabase
         .from('gang_applications')
-        .update({ status: 'REJECTED' })
+        .update({ status: 'REJECTED', reviewed_at: new Date().toISOString() })
         .eq('id', applicationId);
+
+      if (error) return false;
+
+      set((state) => ({
+        creatorApplicants: state.creatorApplicants.map((a) =>
+          a.id === applicationId ? { ...a, status: 'REJECTED' as ApplicationStatus } : a
+        ),
+      }));
+      return true;
+    } catch {
+      return false;
     }
-    return true;
   },
 }));

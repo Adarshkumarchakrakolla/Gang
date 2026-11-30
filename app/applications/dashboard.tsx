@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -12,11 +12,25 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, BORDERS, SHADOWS, TYPOGRAPHY, SPACING } from '../../constants/theme';
 import { RetroLogo } from '../../components/RetroLogo';
 import { useApplicationStore } from '../../store/applicationStore';
+import { useGangStore } from '../../store/gangStore';
+import { useAuthStore } from '../../store/authStore';
 
 export default function ApplicationsDashboardScreen() {
   const router = useRouter();
-  const { creatorApplicants } = useApplicationStore();
+  const { user } = useAuthStore();
+  const { activeGang, gangs, fetchGangs } = useGangStore();
+  const { creatorApplicants, fetchCreatorApplicants } = useApplicationStore();
   const [activeTab, setActiveTab] = useState<'all' | 'shortlisted' | 'rejected'>('all');
+
+  const managedGang = activeGang || gangs.find((g) => g.creator_id === user?.id) || null;
+
+  useEffect(() => {
+    if (managedGang?.id) {
+      fetchCreatorApplicants(managedGang.id);
+    } else if (user?.id) {
+      fetchGangs();
+    }
+  }, [managedGang?.id, user?.id, fetchCreatorApplicants, fetchGangs]);
 
   const pendingCount = creatorApplicants.filter((a) => a.status === 'PENDING').length;
   const shortlistedCount = creatorApplicants.filter((a) => a.status === 'SHORTLISTED').length;
@@ -28,6 +42,8 @@ export default function ApplicationsDashboardScreen() {
       : activeTab === 'rejected'
       ? creatorApplicants.filter((a) => a.status === 'REJECTED')
       : creatorApplicants;
+
+  const gangInterests = managedGang?.interests || (managedGang as any)?.tags || ['Campus', 'RGUKT'];
 
   return (
     <SafeAreaView style={styles.container}>
@@ -65,16 +81,18 @@ export default function ApplicationsDashboardScreen() {
             </View>
             <View style={styles.gangDetailsCol}>
               <View style={styles.gangTitleRow}>
-                <Text style={styles.gangTitle}>Late Night Talks</Text>
+                <Text style={styles.gangTitle}>{managedGang?.name || 'Your Gang'}</Text>
                 <View style={styles.adminBadge}>
                   <Text style={styles.adminBadgeText}>👑 You are Admin</Text>
                 </View>
               </View>
-              <Text style={styles.gangDesc}>For chill talks, movies and real friends.</Text>
+              <Text style={styles.gangDesc}>
+                {managedGang?.description || 'Review applications and manage your gang.'}
+              </Text>
             </View>
           </View>
           <View style={styles.tagsRow}>
-            {['Movies', 'Gaming', 'Music', 'Chill'].map((tag, idx) => (
+            {gangInterests.map((tag: string, idx: number) => (
               <View key={idx} style={styles.tagPill}>
                 <Text style={styles.tagText}>{tag}</Text>
               </View>
@@ -85,7 +103,7 @@ export default function ApplicationsDashboardScreen() {
         {/* 4 Status Counters Row */}
         <View style={styles.countersRow}>
           <View style={[styles.counterBox, { backgroundColor: '#F3E8FF' }]}>
-            <Text style={styles.counterNum}>12</Text>
+            <Text style={styles.counterNum}>{creatorApplicants.length}</Text>
             <Text style={styles.counterLabel}>Applications</Text>
           </View>
           <View style={[styles.counterBox, { backgroundColor: '#FEF9C3' }]}>
@@ -134,63 +152,79 @@ export default function ApplicationsDashboardScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Applicant Cards List */}
-        <View style={styles.applicantsList}>
-          {filteredApplicants.map((applicant) => (
-            <TouchableOpacity
-              key={applicant.id}
-              style={styles.applicantCard}
-              onPress={() =>
-                router.push({
-                  pathname: '/applications/[id]',
-                  params: { id: applicant.id },
-                })
-              }
-              activeOpacity={0.8}
-            >
-              {/* Anonymous Avatar with Label */}
-              <View style={styles.avatarCol}>
-                <View style={styles.avatarCircle}>
-                  <Text style={{ fontSize: 26 }}>
-                    {applicant.anonymous_avatar_id === 'avatar-1'
-                      ? '🎧'
-                      : applicant.anonymous_avatar_id === 'avatar-2'
-                      ? '🧢'
-                      : '✌️'}
+        {/* Applicant Cards List or Empty State */}
+        {filteredApplicants.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyEmoji}>📭</Text>
+            <Text style={styles.emptyTitle}>No Applications</Text>
+            <Text style={styles.emptySubtitle}>
+              {activeTab === 'all'
+                ? 'When students submit the Vibe Check for your gang, their anonymous applications will appear here.'
+                : `No ${activeTab} applications found.`}
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.applicantsList}>
+            {filteredApplicants.map((applicant) => (
+              <TouchableOpacity
+                key={applicant.id}
+                style={styles.applicantCard}
+                onPress={() =>
+                  router.push({
+                    pathname: '/applications/[id]',
+                    params: { id: applicant.id },
+                  })
+                }
+                activeOpacity={0.8}
+              >
+                {/* Anonymous Avatar with Label */}
+                <View style={styles.avatarCol}>
+                  <View style={styles.avatarCircle}>
+                    <Text style={{ fontSize: 26 }}>
+                      {applicant.anonymous_avatar_id === 'avatar-1'
+                        ? '🎧'
+                        : applicant.anonymous_avatar_id === 'avatar-2'
+                        ? '🧢'
+                        : '✌️'}
+                    </Text>
+                  </View>
+                  <View style={styles.anonymousBadge}>
+                    <Text style={styles.anonymousBadgeText}>Anonymous</Text>
+                  </View>
+                </View>
+
+                {/* Center Details */}
+                <View style={styles.applicantDetailsCol}>
+                  <Text style={styles.applicantAlias}>{applicant.anonymous_alias}</Text>
+                  <View style={styles.applicantTagsRow}>
+                    {applicant.tags.map((t, idx) => (
+                      <View key={idx} style={styles.applicantTagPill}>
+                        <Text style={styles.applicantTagText}>{t}</Text>
+                      </View>
+                    ))}
+                  </View>
+                  <Text style={styles.applicantQuote} numberOfLines={1}>
+                    &ldquo;{applicant.ai_summary || 'Vibe Check Submitted'}&rdquo;
                   </Text>
                 </View>
-                <View style={styles.anonymousBadge}>
-                  <Text style={styles.anonymousBadgeText}>Anonymous</Text>
-                </View>
-              </View>
 
-              {/* Center Details */}
-              <View style={styles.applicantDetailsCol}>
-                <Text style={styles.applicantAlias}>{applicant.anonymous_alias}</Text>
-                <View style={styles.applicantTagsRow}>
-                  {applicant.tags.map((t, idx) => (
-                    <View key={idx} style={styles.applicantTagPill}>
-                      <Text style={styles.applicantTagText}>{t}</Text>
-                    </View>
-                  ))}
+                {/* Right Vibe Match Circular Score */}
+                <View style={styles.matchScoreCol}>
+                  <Text style={styles.vibeMatchLabel}>Vibe Match</Text>
+                  <View style={styles.matchScoreCircle}>
+                    <Text style={styles.matchScoreText}>
+                      {applicant.ai_score !== null && applicant.ai_score !== undefined
+                        ? `${applicant.ai_score}%`
+                        : 'N/A'}
+                    </Text>
+                  </View>
                 </View>
-                <Text style={styles.applicantQuote} numberOfLines={1}>
-                  &ldquo;{applicant.ai_summary}&rdquo;
-                </Text>
-              </View>
 
-              {/* Right Vibe Match Circular Score */}
-              <View style={styles.matchScoreCol}>
-                <Text style={styles.vibeMatchLabel}>Vibe Match</Text>
-                <View style={styles.matchScoreCircle}>
-                  <Text style={styles.matchScoreText}>{applicant.ai_score}%</Text>
-                </View>
-              </View>
-
-              <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
-            </TouchableOpacity>
-          ))}
-        </View>
+                <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
 
         {/* Bottom Actions */}
         <View style={styles.bottomActionsRow}>
@@ -526,5 +560,34 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '900',
     color: COLORS.textPrimary,
+  },
+  emptyContainer: {
+    backgroundColor: COLORS.surface,
+    borderWidth: BORDERS.width,
+    borderColor: BORDERS.color,
+    borderRadius: BORDERS.radius.lg,
+    padding: SPACING.xl,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.lg,
+    ...SHADOWS.small,
+  },
+  emptyEmoji: {
+    fontSize: 36,
+    marginBottom: SPACING.sm,
+  },
+  emptyTitle: {
+    fontFamily: TYPOGRAPHY.fontFamily.bold,
+    fontSize: TYPOGRAPHY.size.md,
+    fontWeight: '900',
+    color: COLORS.textPrimary,
+    marginBottom: 4,
+  },
+  emptySubtitle: {
+    fontFamily: TYPOGRAPHY.fontFamily.regular,
+    fontSize: TYPOGRAPHY.size.xs + 1,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 18,
   },
 });

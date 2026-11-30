@@ -18,13 +18,13 @@ export default function GangSuccessScreen() {
   const router = useRouter();
   const { creationDraft, activeGang } = useGangStore();
 
-  const gangName = activeGang?.name || creationDraft.name || 'Late Night Talks';
+  const gangName = activeGang?.name || creationDraft.name || 'Your Gang';
   const gangDesc =
     activeGang?.description ||
     creationDraft.description ||
-    'For chill talks, movies and real friends.';
+    'Welcome to your new circle.';
   const interests =
-    activeGang?.interests || creationDraft.interests || ['Movies', 'Gaming', 'Music'];
+    activeGang?.interests || (creationDraft.interests.length > 0 ? creationDraft.interests : ['Campus', 'Community']);
   const capacity = activeGang?.capacity || creationDraft.capacity || 8;
 
   return (

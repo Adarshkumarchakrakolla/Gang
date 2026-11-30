@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   View,
   Text,
@@ -14,20 +14,31 @@ import { RetroLogo } from '../../components/RetroLogo';
 import { RetroButton } from '../../components/RetroButton';
 import { useGangStore } from '../../store/gangStore';
 import { useChatStore } from '../../store/chatStore';
+import { useAuthStore } from '../../store/authStore';
 
 export default function ChatsTab() {
   const router = useRouter();
-  const { gangs } = useGangStore();
-  const { messagesByRoom } = useChatStore();
+  const { user } = useAuthStore();
+  const { activeGang, activeApplication, fetchMyActiveJourney } = useGangStore();
+  const { messagesByRoom, initializeRoom } = useChatStore();
 
-  const activeGang = gangs[0] || {
-    id: 'g-1',
-    name: 'Midnight Coders',
-    category: 'TECH',
-  };
+  const activeGangId = activeGang?.id || activeApplication?.gang_id || null;
+  const activeGangName = activeGang?.name || (activeApplication as any)?.gang?.name || 'Anonymous Circle';
 
-  const defaultRoomMessages = messagesByRoom[activeGang.id] || messagesByRoom['default'] || [];
-  const lastMessage = defaultRoomMessages[defaultRoomMessages.length - 1];
+  useEffect(() => {
+    if (user?.id) {
+      fetchMyActiveJourney(user.id);
+    }
+  }, [user, fetchMyActiveJourney]);
+
+  useEffect(() => {
+    if (activeGangId) {
+      initializeRoom(activeGangId, user?.id);
+    }
+  }, [activeGangId, user?.id, initializeRoom]);
+
+  const roomMessages = activeGangId ? messagesByRoom[activeGangId] || [] : [];
+  const lastMessage = roomMessages[roomMessages.length - 1];
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -57,70 +68,92 @@ export default function ChatsTab() {
           </View>
         </View>
 
-        {/* Active Gang Anonymous Room Card */}
-        <Text style={styles.sectionHeader}>ACTIVE GANG ROOM</Text>
-        <TouchableOpacity
-          style={styles.chatRoomCard}
-          onPress={() => router.push(`/chat/${activeGang.id}` as any)}
-          activeOpacity={0.85}
-        >
-          <View style={styles.cardTopRow}>
-            <View style={styles.avatarRow}>
-              <View style={[styles.avatarBubble, { backgroundColor: '#FDE68A' }]}>
-                <Text style={styles.avatarEmoji}>👑</Text>
-              </View>
-              <View style={[styles.avatarBubble, { backgroundColor: '#BFDBFE', marginLeft: -12 }]}>
-                <Text style={styles.avatarEmoji}>🦊</Text>
-              </View>
-              <View style={[styles.avatarBubble, { backgroundColor: '#BBF7D0', marginLeft: -12 }]}>
-                <Text style={styles.avatarEmoji}>🐼</Text>
-              </View>
-            </View>
+        {activeGangId ? (
+          <>
+            {/* Active Gang Anonymous Room Card */}
+            <Text style={styles.sectionHeader}>ACTIVE GANG ROOM</Text>
+            <TouchableOpacity
+              style={styles.chatRoomCard}
+              onPress={() => router.push(`/chat/${activeGangId}` as any)}
+              activeOpacity={0.85}
+            >
+              <View style={styles.cardTopRow}>
+                <View style={styles.avatarRow}>
+                  <View style={[styles.avatarBubble, { backgroundColor: '#FDE68A' }]}>
+                    <Text style={styles.avatarEmoji}>👑</Text>
+                  </View>
+                  <View style={[styles.avatarBubble, { backgroundColor: '#BFDBFE', marginLeft: -12 }]}>
+                    <Text style={styles.avatarEmoji}>🎭</Text>
+                  </View>
+                  <View style={[styles.avatarBubble, { backgroundColor: '#BBF7D0', marginLeft: -12 }]}>
+                    <Text style={styles.avatarEmoji}>⚡</Text>
+                  </View>
+                </View>
 
-            <View style={styles.onlineBadge}>
-              <View style={styles.greenDot} />
-              <Text style={styles.onlineText}>5 Active</Text>
-            </View>
-          </View>
+                <View style={styles.onlineBadge}>
+                  <View style={styles.greenDot} />
+                  <Text style={styles.onlineText}>Active Room</Text>
+                </View>
+              </View>
 
-          <View style={styles.cardBody}>
-            <Text style={styles.roomName}>{activeGang.name}</Text>
-            <Text style={styles.roomCategory}>RGUKT IIIT Nuzvid • Anonymous Vibe Check</Text>
-            <Text style={styles.lastMessageText} numberOfLines={2}>
-              {lastMessage
-                ? `${lastMessage.senderAlias}: ${lastMessage.content}`
-                : 'User_M7: Excited to meet our shortlisted candidates! Loved your answers.'}
+              <View style={styles.cardBody}>
+                <Text style={styles.roomName}>{activeGangName}</Text>
+                <Text style={styles.roomCategory}>RGUKT IIIT Nuzvid • Anonymous Vibe Check</Text>
+                <Text style={styles.lastMessageText} numberOfLines={2}>
+                  {lastMessage
+                    ? `${lastMessage.senderAlias}: ${lastMessage.content}`
+                    : 'No messages yet. Tap to start chatting anonymously!'}
+                </Text>
+              </View>
+
+              <View style={styles.cardFooter}>
+                <View style={styles.stagePill}>
+                  <Ionicons name="git-network-outline" size={12} color={COLORS.textPrimary} />
+                  <Text style={styles.stagePillText}>Stage 1: Vibe Chat</Text>
+                </View>
+
+                <View style={styles.openBtn}>
+                  <Text style={styles.openBtnText}>Open Room →</Text>
+                </View>
+              </View>
+            </TouchableOpacity>
+
+            {/* Mutual Approval Quick Card */}
+            <Text style={[styles.sectionHeader, { marginTop: SPACING.lg }]}>MUTUAL APPROVAL</Text>
+            <View style={styles.approvalQuickCard}>
+              <View style={styles.approvalQuickLeft}>
+                <Text style={styles.approvalQuickTitle}>Ready for Mutual Approval?</Text>
+                <Text style={styles.approvalQuickDesc}>
+                  Cast your vote and check if the gang meets the 70% approval threshold.
+                </Text>
+              </View>
+              <RetroButton
+                title="VOTE"
+                variant="primary"
+                onPress={() => router.push(`/chat/mutual-approval?gangId=${activeGangId}` as any)}
+                style={{ paddingHorizontal: 16 }}
+              />
+            </View>
+          </>
+        ) : (
+          /* Empty State */
+          <View style={styles.emptyContainer}>
+            <View style={styles.emptyIconCircle}>
+              <Ionicons name="chatbubbles-outline" size={40} color={COLORS.textSecondary} />
+            </View>
+            <Text style={styles.emptyTitle}>NO ACTIVE GANG CHATS</Text>
+            <Text style={styles.emptySubtitle}>
+              You are not currently in an active gang journey. Discover available gangs or create your own to begin anonymous conversations!
             </Text>
-          </View>
 
-          <View style={styles.cardFooter}>
-            <View style={styles.stagePill}>
-              <Ionicons name="git-network-outline" size={12} color={COLORS.textPrimary} />
-              <Text style={styles.stagePillText}>Stage 1: Vibe Chat</Text>
-            </View>
-
-            <View style={styles.openBtn}>
-              <Text style={styles.openBtnText}>Open Room →</Text>
-            </View>
+            <RetroButton
+              title="DISCOVER GANGS →"
+              variant="primary"
+              onPress={() => router.push('/(tabs)/discover')}
+              style={{ marginTop: SPACING.lg, width: '100%' }}
+            />
           </View>
-        </TouchableOpacity>
-
-        {/* Mutual Approval Quick Card */}
-        <Text style={[styles.sectionHeader, { marginTop: SPACING.lg }]}>MUTUAL APPROVAL</Text>
-        <View style={styles.approvalQuickCard}>
-          <View style={styles.approvalQuickLeft}>
-            <Text style={styles.approvalQuickTitle}>Ready for Mutual Approval?</Text>
-            <Text style={styles.approvalQuickDesc}>
-              Cast your vote and check if the gang meets the 70% approval threshold.
-            </Text>
-          </View>
-          <RetroButton
-            title="VOTE"
-            variant="primary"
-            onPress={() => router.push(`/chat/mutual-approval?gangId=${activeGang.id}` as any)}
-            style={{ paddingHorizontal: 16 }}
-          />
-        </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -198,16 +231,16 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   bannerSubtitle: {
-    fontSize: 11,
+    fontSize: TYPOGRAPHY.size.xs,
     color: COLORS.textSecondary,
     lineHeight: 16,
   },
   sectionHeader: {
-    fontSize: 11,
+    fontSize: TYPOGRAPHY.size.xs,
     fontWeight: '900',
     color: COLORS.textSecondary,
-    letterSpacing: 0.8,
-    marginBottom: 8,
+    letterSpacing: 1,
+    marginBottom: SPACING.sm,
   },
   chatRoomCard: {
     backgroundColor: COLORS.surface,
@@ -221,7 +254,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: SPACING.sm,
+    marginBottom: SPACING.md,
   },
   avatarRow: {
     flexDirection: 'row',
@@ -242,19 +275,19 @@ const styles = StyleSheet.create({
   onlineBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.background,
-    borderWidth: 1.5,
+    gap: 4,
+    backgroundColor: COLORS.surfaceDark,
+    borderWidth: 1,
     borderColor: BORDERS.color,
-    borderRadius: BORDERS.radius.full,
     paddingHorizontal: 8,
     paddingVertical: 3,
+    borderRadius: BORDERS.radius.full,
   },
   greenDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#10B981',
-    marginRight: 4,
+    backgroundColor: COLORS.green,
   },
   onlineText: {
     fontSize: 10,
@@ -271,39 +304,34 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   roomCategory: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: TYPOGRAPHY.size.xs,
     color: COLORS.textSecondary,
-    marginBottom: 6,
+    marginBottom: 8,
   },
   lastMessageText: {
-    fontSize: 12,
-    color: COLORS.textPrimary,
-    lineHeight: 18,
+    fontSize: TYPOGRAPHY.size.sm,
+    color: COLORS.textSecondary,
     backgroundColor: COLORS.background,
     padding: 8,
     borderRadius: BORDERS.radius.sm,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: BORDERS.color,
   },
   cardFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+    paddingTop: SPACING.sm,
   },
   stagePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.surfaceDark,
-    borderRadius: BORDERS.radius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderWidth: 1,
-    borderColor: BORDERS.color,
   },
   stagePillText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: COLORS.textPrimary,
   },
@@ -311,9 +339,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary,
     borderWidth: 1.5,
     borderColor: BORDERS.color,
-    borderRadius: BORDERS.radius.sm,
     paddingHorizontal: 12,
     paddingVertical: 6,
+    borderRadius: BORDERS.radius.sm,
     ...SHADOWS.retro,
   },
   openBtnText: {
@@ -328,23 +356,53 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderWidth: BORDERS.width,
     borderColor: BORDERS.color,
-    borderRadius: BORDERS.radius.lg,
+    borderRadius: BORDERS.radius.md,
     padding: SPACING.md,
     ...SHADOWS.retro,
   },
   approvalQuickLeft: {
     flex: 1,
-    marginRight: SPACING.md,
+    marginRight: SPACING.sm,
   },
   approvalQuickTitle: {
-    fontSize: 13,
+    fontSize: TYPOGRAPHY.size.sm,
     fontWeight: '800',
     color: COLORS.textPrimary,
     marginBottom: 2,
   },
   approvalQuickDesc: {
-    fontSize: 11,
+    fontSize: TYPOGRAPHY.size.xs,
     color: COLORS.textSecondary,
     lineHeight: 16,
+  },
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: SPACING.xxl,
+    paddingHorizontal: SPACING.lg,
+  },
+  emptyIconCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 2,
+    borderColor: BORDERS.color,
+    backgroundColor: COLORS.surface,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: SPACING.md,
+    ...SHADOWS.retro,
+  },
+  emptyTitle: {
+    fontSize: TYPOGRAPHY.size.lg,
+    fontWeight: '900',
+    color: COLORS.textPrimary,
+    marginBottom: SPACING.xs,
+  },
+  emptySubtitle: {
+    fontSize: TYPOGRAPHY.size.sm,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 20,
   },
 });

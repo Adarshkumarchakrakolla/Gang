@@ -27,7 +27,7 @@ export default function VibeCheckSubmittedScreen() {
     variant?: string;
   }>();
 
-  const gangName = params.gangName || 'Late Night Talks';
+  const gangName = params.gangName || 'Your Gang';
   const isRuleLocked = params.ruleLocked === 'true';
   const [notifyMe, setNotifyMe] = useState(true);
 

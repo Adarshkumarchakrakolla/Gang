@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { useAuthStore } from './authStore';
 
 export interface MeetupPlan {
   gangId: string;
@@ -26,175 +28,228 @@ export interface RevealedMember {
 }
 
 interface MeetupState {
-  planByGang: Record<string, MeetupPlan>;
+  planByGang: Record<string, MeetupPlan | null>;
   revealedMembers: Record<string, RevealedMember[]>;
   isLoading: boolean;
 
   // Actions
+  fetchPlan: (gangId: string) => Promise<MeetupPlan | null>;
   getPlan: (gangId: string) => MeetupPlan;
-  updatePlan: (gangId: string, updates: Partial<MeetupPlan>) => void;
-  toggleContactSharing: (gangId: string) => void;
+  updatePlan: (gangId: string, updates: Partial<MeetupPlan>) => Promise<void>;
+  toggleContactSharing: (gangId: string) => Promise<void>;
+  fetchRevealedMembers: (gangId: string) => Promise<RevealedMember[]>;
   getMembers: (gangId: string) => RevealedMember[];
 }
 
-const DEFAULT_MEMBERS: RevealedMember[] = [
-  {
-    id: 'm-1',
-    name: 'Adarsh Varma',
-    email: 'adarsh.varma@rguktn.ac.in',
-    vibeId: 'GANG#4827',
-    branch: 'CSE',
-    year: "3rd Year ('26)",
-    avatarEmoji: '👑',
-    isCreator: true,
-    interests: ['Coding', 'AI & ML', 'Chai', 'Startups'],
-    contactShared: true,
-    whatsapp: '+91 98765 43210',
-  },
-  {
-    id: 'm-2',
-    name: 'Priya Sharma',
-    email: 'priya.s@rguktn.ac.in',
-    vibeId: 'GANG#1104',
-    branch: 'CSE',
-    year: "3rd Year ('26)",
-    avatarEmoji: '🦊',
-    isCreator: false,
-    interests: ['Web Dev', 'Hackathons', 'Anime'],
-    contactShared: true,
-    whatsapp: '+91 98765 43211',
-  },
-  {
-    id: 'm-3',
-    name: 'Rahul Krishna',
-    email: 'rahul.k@rguktn.ac.in',
-    vibeId: 'GANG#2934',
-    branch: 'ECE',
-    year: "4th Year ('25)",
-    avatarEmoji: '🐼',
-    isCreator: false,
-    interests: ['Robotics', 'Chai', 'Gaming'],
-    contactShared: true,
-    whatsapp: '+91 98765 43212',
-  },
-  {
-    id: 'm-4',
-    name: 'Sneha Reddy',
-    email: 'sneha.r@rguktn.ac.in',
-    vibeId: 'GANG#7721',
-    branch: 'CSE',
-    year: "3rd Year ('26)",
-    avatarEmoji: '⚡',
-    isCreator: false,
-    interests: ['Open Source', 'Music', 'Badminton'],
-    contactShared: true,
-    whatsapp: '+91 98765 43213',
-  },
-  {
-    id: 'm-5',
-    name: 'Vikram Patel',
-    email: 'vikram.p@rguktn.ac.in',
-    vibeId: 'GANG#3389',
-    branch: 'MECH',
-    year: "3rd Year ('26)",
-    avatarEmoji: '🚀',
-    isCreator: false,
-    interests: ['3D Printing', 'Startups', 'Fitness'],
-    contactShared: true,
-    whatsapp: '+91 98765 43214',
-  },
-  {
-    id: 'm-6',
-    name: 'Ananya Das',
-    email: 'ananya.d@rguktn.ac.in',
-    vibeId: 'GANG#5512',
-    branch: 'ECE',
-    year: "2nd Year ('27)",
-    avatarEmoji: '🎸',
-    isCreator: false,
-    interests: ['Acoustic', 'Design', 'Reading'],
-    contactShared: true,
-    whatsapp: '+91 98765 43215',
-  },
-  {
-    id: 'm-7',
-    name: 'Karthik Rao',
-    email: 'karthik.r@rguktn.ac.in',
-    vibeId: 'GANG#8834',
-    branch: 'CHEM',
-    year: "3rd Year ('26)",
-    avatarEmoji: '🧪',
-    isCreator: false,
-    interests: ['Quiz', 'Football', 'Movies'],
-    contactShared: true,
-    whatsapp: '+91 98765 43216',
-  },
-  {
-    id: 'm-8',
-    name: 'Deepika S',
-    email: 'deepika.s@rguktn.ac.in',
-    vibeId: 'GANG#9901',
-    branch: 'CIVIL',
-    year: "3rd Year ('26)",
-    avatarEmoji: '✨',
-    isCreator: false,
-    interests: ['Photography', 'Travel', 'Chai'],
-    contactShared: true,
-    whatsapp: '+91 98765 43217',
-  },
-];
-
-const DEFAULT_PLAN: MeetupPlan = {
-  gangId: 'g-1',
+const EMPTY_PLAN: MeetupPlan = {
+  gangId: '',
   location: 'RGUKT Central Cafeteria (Beside SAC)',
-  time: '5:30 PM - 6:30 PM',
-  date: 'Today (Campus Evening)',
+  time: 'To be decided',
+  date: 'Campus Evening',
   notes: 'Look for the gang flag or table with chai cups! Retro vibes guaranteed.',
-  confirmedMembersCount: 8,
-  contactSharingConsent: true,
-  whatsappLink: 'https://chat.whatsapp.com/GANG-RGUKT-CODERS-SAMPLE',
+  confirmedMembersCount: 0,
+  contactSharingConsent: false,
+  whatsappLink: '',
 };
 
 export const useMeetupStore = create<MeetupState>((set, get) => ({
-  planByGang: {
-    'g-1': DEFAULT_PLAN,
-    default: DEFAULT_PLAN,
-  },
-  revealedMembers: {
-    'g-1': DEFAULT_MEMBERS,
-    default: DEFAULT_MEMBERS,
-  },
+  planByGang: {},
+  revealedMembers: {},
   isLoading: false,
 
+  fetchPlan: async (gangId: string) => {
+    if (!isSupabaseConfigured() || !gangId) return null;
+
+    set({ isLoading: true });
+    try {
+      const currentUserId = useAuthStore.getState().user?.id;
+
+      // 1. Fetch real meetup plan from database
+      const { data: planData } = await supabase
+        .from('meetup_plans')
+        .select('*')
+        .eq('gang_id', gangId)
+        .maybeSingle();
+
+      // 2. Fetch member count and consents
+      const { data: members } = await supabase
+        .from('gang_members')
+        .select('id')
+        .eq('gang_id', gangId)
+        .eq('membership_status', 'ACTIVE');
+
+      const { data: myConsent } = await supabase
+        .from('contact_sharing_consents')
+        .select('share_phone')
+        .eq('gang_id', gangId)
+        .eq('user_id', currentUserId || '')
+        .maybeSingle();
+
+      const plan: MeetupPlan = {
+        gangId,
+        location: planData?.location_name || 'RGUKT Central Cafeteria (Beside SAC)',
+        time: planData?.meetup_time
+          ? new Date(planData.meetup_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          : '5:30 PM - 6:30 PM',
+        date: planData?.meetup_time
+          ? new Date(planData.meetup_time).toLocaleDateString()
+          : 'Today (Campus Evening)',
+        notes: planData?.notes || 'Look for the table with chai cups! Retro vibes guaranteed.',
+        confirmedMembersCount: members?.length || 0,
+        contactSharingConsent: Boolean(myConsent?.share_phone),
+        whatsappLink: '',
+      };
+
+      set((state) => ({
+        planByGang: { ...state.planByGang, [gangId]: plan },
+        isLoading: false,
+      }));
+      return plan;
+    } catch {
+      set({ isLoading: false });
+      return null;
+    }
+  },
+
   getPlan: (gangId: string) => {
-    return get().planByGang[gangId] || get().planByGang['default'] || DEFAULT_PLAN;
+    return get().planByGang[gangId] || { ...EMPTY_PLAN, gangId };
   },
 
-  updatePlan: (gangId: string, updates: Partial<MeetupPlan>) => {
-    set((state) => {
-      const current = state.planByGang[gangId] || DEFAULT_PLAN;
-      return {
-        planByGang: {
-          ...state.planByGang,
-          [gangId]: { ...current, ...updates },
+  updatePlan: async (gangId: string, updates: Partial<MeetupPlan>) => {
+    const current = get().getPlan(gangId);
+    const updatedPlan: MeetupPlan = { ...current, ...updates };
+
+    set((state) => ({
+      planByGang: {
+        ...state.planByGang,
+        [gangId]: updatedPlan,
+      },
+    }));
+
+    if (!isSupabaseConfigured() || !gangId) return;
+
+    try {
+      const currentUserId = useAuthStore.getState().user?.id;
+      if (!currentUserId) return;
+
+      await supabase.from('meetup_plans').upsert(
+        {
+          gang_id: gangId,
+          location_name: updatedPlan.location,
+          meetup_time: new Date().toISOString(),
+          notes: updatedPlan.notes,
+          created_by: currentUserId,
+          updated_at: new Date().toISOString(),
         },
-      };
-    });
+        { onConflict: 'gang_id' }
+      );
+    } catch {
+      // Handled
+    }
   },
 
-  toggleContactSharing: (gangId: string) => {
-    set((state) => {
-      const current = state.planByGang[gangId] || DEFAULT_PLAN;
-      return {
-        planByGang: {
-          ...state.planByGang,
-          [gangId]: { ...current, contactSharingConsent: !current.contactSharingConsent },
+  toggleContactSharing: async (gangId: string) => {
+    const current = get().getPlan(gangId);
+    const nextConsent = !current.contactSharingConsent;
+
+    set((state) => ({
+      planByGang: {
+        ...state.planByGang,
+        [gangId]: { ...current, contactSharingConsent: nextConsent },
+      },
+    }));
+
+    if (!isSupabaseConfigured() || !gangId) return;
+
+    try {
+      const currentUserId = useAuthStore.getState().user?.id;
+      if (!currentUserId) return;
+
+      await supabase.from('contact_sharing_consents').upsert(
+        {
+          gang_id: gangId,
+          user_id: currentUserId,
+          share_phone: nextConsent,
+          consented_at: new Date().toISOString(),
         },
-      };
-    });
+        { onConflict: 'gang_id,user_id' }
+      );
+    } catch {
+      // Handled
+    }
+  },
+
+  fetchRevealedMembers: async (gangId: string) => {
+    if (!isSupabaseConfigured() || !gangId) return [];
+
+    set({ isLoading: true });
+    try {
+      const currentUserId = useAuthStore.getState().user?.id;
+
+      // 1. Fetch active members with profile data
+      const { data: membersData } = await supabase
+        .from('gang_members')
+        .select(`
+          id,
+          user_id,
+          role,
+          profile:profiles(
+            id,
+            display_name,
+            university_email,
+            vibe_id,
+            academic_year,
+            department,
+            avatar_url,
+            interests
+          )
+        `)
+        .eq('gang_id', gangId)
+        .eq('membership_status', 'ACTIVE');
+
+      // 2. Fetch contact sharing consents
+      const { data: consentsData } = await supabase
+        .from('contact_sharing_consents')
+        .select('user_id, share_phone, phone_number')
+        .eq('gang_id', gangId);
+
+      const myConsent = consentsData?.find((c) => c.user_id === currentUserId && c.share_phone);
+
+      const mappedMembers: RevealedMember[] = (membersData || []).map((m: any) => {
+        const userConsent = consentsData?.find((c) => c.user_id === m.user_id && c.share_phone);
+        // Only reveal phone contact if both parties have consented
+        const canShowPhone = Boolean(myConsent && userConsent);
+
+        return {
+          id: m.user_id,
+          name: m.profile?.display_name || 'Campus Student',
+          email: m.profile?.university_email || 'student@rguktn.ac.in',
+          vibeId: m.profile?.vibe_id || 'GANG#0000',
+          branch: m.profile?.department || 'General',
+          year: m.profile?.academic_year || 'Student',
+          avatarEmoji: m.role === 'CREATOR' ? '👑' : '🎭',
+          isCreator: m.role === 'CREATOR',
+          interests: m.profile?.interests || [],
+          contactShared: Boolean(userConsent),
+          whatsapp: canShowPhone && userConsent?.phone_number ? userConsent.phone_number : 'Opted-in on request',
+        };
+      });
+
+      set((state) => ({
+        revealedMembers: {
+          ...state.revealedMembers,
+          [gangId]: mappedMembers,
+        },
+        isLoading: false,
+      }));
+      return mappedMembers;
+    } catch {
+      set({ isLoading: false });
+      return [];
+    }
   },
 
   getMembers: (gangId: string) => {
-    return get().revealedMembers[gangId] || get().revealedMembers['default'] || DEFAULT_MEMBERS;
+    return get().revealedMembers[gangId] || [];
   },
 }));
